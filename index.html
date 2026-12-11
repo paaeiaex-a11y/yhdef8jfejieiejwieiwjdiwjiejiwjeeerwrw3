@@ -1,0 +1,2719 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>แผนที่โรงเรียน 3 มิติ - โรงเรียนวัดศรีสุนทร(มิตรภาพ 15)</title>
+    <!-- โหลด Tailwind CSS สำหรับตกแต่ง UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- โหลดฟอนต์ภาษาไทย Kanit และ Prompt -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- โหลด Three.js และ OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/renderers/CSS2DRenderer.js"></script>
+
+    <style>
+        body {
+            font-family: 'Kanit', sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #87CEEB;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+        #label-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 2;
+        }
+        /* ป้ายชื่ออาคารลอยเหนือโมเดล */
+        .building-label {
+            pointer-events: auto;
+            cursor: pointer;
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(6px);
+            color: #1e293b;
+            padding: 5px 12px;
+            border-radius: 9999px;
+            font-size: 13px;
+            font-weight: 600;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18), 0 0 0 2px rgba(255, 255, 255, 0.6);
+            transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+            white-space: nowrap;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transform: translate(-50%, -100%);
+        }
+        .building-label:hover {
+            transform: translate(-50%, -115%) scale(1.08);
+            background: #ffffff;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25), 0 0 0 3px #3b82f6;
+            z-index: 50 !important;
+        }
+        .building-label.active {
+            background: #2563eb;
+            color: #ffffff;
+            box-shadow: 0 8px 20px rgba(37, 99, 235, 0.45), 0 0 0 3px #93c5fd;
+            transform: translate(-50%, -115%) scale(1.1);
+        }
+        .building-label::after {
+            content: '';
+            position: absolute;
+            bottom: -6px;
+            left: 50%;
+            transform: translateX(-50%);
+            border-width: 6px 6px 0;
+            border-style: solid;
+            border-color: rgba(255, 255, 255, 0.92) transparent transparent transparent;
+            transition: border-color 0.25s;
+        }
+        .building-label.active::after {
+            border-color: #2563eb transparent transparent transparent;
+        }
+        .night-mode .building-label {
+            background: rgba(15, 23, 42, 0.88);
+            color: #f8fafc;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5), 0 0 0 1.5px rgba(148, 163, 184, 0.4);
+        }
+        .night-mode .building-label::after {
+            border-color: rgba(15, 23, 42, 0.88) transparent transparent transparent;
+        }
+        .night-mode .building-label.active {
+            background: #f59e0b;
+            color: #0f172a;
+            box-shadow: 0 0 20px rgba(245, 158, 11, 0.6), 0 0 0 2px #fef08a;
+        }
+        .night-mode .building-label.active::after {
+            border-color: #f59e0b transparent transparent transparent;
+        }
+
+        /* Custom Scrollbar สำหรับเมนูด้านซ้าย */
+        .custom-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(156, 163, 175, 0.5);
+            border-radius: 10px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: rgba(156, 163, 175, 0.8);
+        }
+
+        /* Range Slider สวยๆ สำหรับปรับเวลา */
+        input[type=range].time-slider {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range].time-slider::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 8px;
+            cursor: pointer;
+            background: linear-gradient(90deg, #1e293b 0%, #f59e0b 30%, #38bdf8 50%, #f97316 75%, #0f172a 100%);
+            border-radius: 999px;
+            border: 1px solid rgba(255,255,255,0.4);
+        }
+        input[type=range].time-slider::-webkit-slider-thumb {
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #ffffff;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+            cursor: pointer;
+            -webkit-appearance: none;
+            margin-top: -7px;
+            border: 2px solid #3b82f6;
+            transition: transform 0.15s;
+        }
+        input[type=range].time-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+    </style>
+</head>
+<body class="transition-colors duration-700">
+
+    <!-- พื้นที่แสดงผล 3D และป้ายชื่อ -->
+    <div id="canvas-container"></div>
+    <div id="label-container"></div>
+
+    <!-- หน้าจอโหลดข้อมูลเริ่มต้น -->
+    <div id="loader" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-gradient-to-br from-sky-400 to-blue-600 text-white transition-opacity duration-500">
+        <div class="w-16 h-16 border-4 border-white/30 border-t-white rounded-full animate-spin mb-4"></div>
+        <h1 class="text-2xl font-bold tracking-wide">โรงเรียนวัดศรีสุนทร(มิตรภาพ 15)</h1>
+        <p class="text-sm text-sky-100 mt-1">กำลังสร้างแบบจำลองแผนที่ 3 มิติ...</p>
+    </div>
+
+    <!-- ส่วนหัวด้านบน (ชื่อโรงเรียน) -->
+    <header class="fixed top-4 left-1/2 -translate-x-1/2 z-20 pointer-events-none w-[92%] max-w-xl">
+        <div id="header-card" class="bg-white/90 backdrop-blur-md shadow-lg rounded-2xl px-5 py-3 border border-white/60 flex items-center justify-between transition-all duration-500">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-sky-400 flex items-center justify-center text-white shadow-md shrink-0">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 id="school-title" class="text-base sm:text-lg font-bold text-slate-800 leading-tight">โรงเรียนวัดศรีสุนทร(มิตรภาพ 15)</h1>
+                    <p id="school-subtitle" class="text-xs text-slate-500">แผนที่จำลอง 3 มิติแบบโต้ตอบได้ (Interactive 3D Map)</p>
+                </div>
+            </div>
+            <button id="btn-reset-view" class="pointer-events-auto ml-2 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-600 p-2 rounded-xl transition-colors text-xs font-medium flex items-center gap-1 border border-slate-200/80 shadow-sm" title="กลับสู่มุมมองภาพรวม">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+                </svg>
+                <span class="hidden sm:inline">ภาพรวม</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ปุ่มเปิด/ปิดเมนูด้านซ้าย -->
+    <button id="toggle-sidebar-btn" class="fixed top-20 left-4 z-30 bg-white/90 backdrop-blur-md text-slate-800 p-2.5 rounded-xl shadow-lg border border-white/60 hover:bg-white transition-all flex items-center gap-2 text-sm font-medium">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7" />
+        </svg>
+        <span id="toggle-sidebar-text">รายชื่ออาคาร</span>
+    </button>
+
+    <!-- เมนูด้านซ้าย: เลือกอาคารและสถานที่ -->
+    <aside id="left-sidebar" class="fixed top-32 left-4 z-20 w-64 sm:w-72 max-h-[calc(100vh-150px)] bg-white/90 backdrop-blur-md rounded-2xl shadow-xl border border-white/60 flex flex-col transition-all duration-300 origin-top-left">
+        <div class="p-3.5 border-b border-slate-200/70 flex items-center justify-between">
+            <span class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
+                สำรวจสถานที่ในโรงเรียน
+            </span>
+            <span id="location-count" class="text-[11px] bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-semibold">22 จุด</span>
+        </div>
+        <div id="building-list" class="p-2.5 overflow-y-auto custom-scroll space-y-1.5 flex-1">
+            <!-- รายการสถานที่ถูกสร้างด้วย JavaScript -->
+        </div>
+    </aside>
+
+    <!-- แผงควบคุมด้านขวา: ปรับเวลา กลางวัน / กลางคืน -->
+    <aside id="right-panel" class="fixed top-20 right-4 z-20 w-56 sm:w-64 bg-white/90 backdrop-blur-md rounded-2xl shadow-xl border border-white/60 p-4 transition-all duration-500">
+        <div class="flex items-center justify-between mb-2">
+            <span id="time-label-title" class="text-xs font-bold uppercase tracking-wider text-slate-500">ช่วงเวลาจำลอง</span>
+            <span id="time-display" class="text-sm font-bold text-blue-600 bg-blue-50 px-2.5 py-0.5 rounded-lg">10:30 น.</span>
+        </div>
+
+        <div class="flex items-center gap-2.5 my-3">
+            <span class="text-lg" title="กลางคืน">🌙</span>
+            <input type="range" id="time-slider" min="0" max="24" step="0.1" value="10.5" class="time-slider w-full">
+            <span class="text-lg" title="กลางวัน">☀️</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 mt-2">
+            <button id="btn-day" class="py-1.5 px-2 rounded-xl text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300 hover:bg-amber-200 transition flex items-center justify-center gap-1 shadow-sm">
+                <span>☀️</span> กลางวัน
+            </button>
+            <button id="btn-night" class="py-1.5 px-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-100 border border-slate-700 hover:bg-slate-700 transition flex items-center justify-center gap-1 shadow-sm">
+                <span>✨</span> กลางคืน
+            </button>
+        </div>
+    </aside>
+
+    <!-- การ์ดแสดงรายละเอียดอาคารที่เลือก -->
+    <div id="info-card" class="fixed bottom-5 left-1/2 -translate-x-1/2 sm:left-auto sm:right-4 sm:translate-x-0 z-20 w-[92%] sm:w-80 bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-white/80 p-4 transition-all duration-300 translate-y-40 opacity-0 pointer-events-none">
+        <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <div id="info-color-dot" class="w-4 h-4 rounded-full shrink-0 shadow-inner"></div>
+                <h2 id="info-title" class="text-base font-bold text-slate-800">ชื่ออาคาร</h2>
+            </div>
+            <button id="close-info-btn" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+        </div>
+        <p id="info-desc" class="text-xs text-slate-600 mt-2 leading-relaxed">รายละเอียดสถานที่</p>
+        <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+            <span>คลิกที่อื่นหรือลากเพื่อหมุนสำรวจรอบๆ</span>
+            <span id="info-zone" class="font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded">โซนอาคาร</span>
+        </div>
+    </div>
+
+    <!-- คำแนะนำการควบคุมมุมล่างซ้าย -->
+    <div id="controls-hint" class="fixed bottom-4 left-4 z-10 hidden md:flex items-center gap-3 bg-white/80 backdrop-blur-sm px-3.5 py-2 rounded-xl text-xs text-slate-600 shadow border border-white/50">
+        <span class="flex items-center gap-1">🖱️ <b>คลิกซ้ายลาก:</b> หมุน 360°</span>
+        <span class="text-slate-300">|</span>
+        <span class="flex items-center gap-1">🔍 <b>สกรอลล์:</b> ซูมเข้า-ออก</span>
+        <span class="text-slate-300">|</span>
+        <span class="flex items-center gap-1">✋ <b>คลิกขวา/2 นิ้ว:</b> เลื่อนแผนที่</span>
+    </div>
+
+    <script>
+        /**
+         * ระบบแผนที่โรงเรียน 3 มิติ โรงเรียนวัดศรีสุนทร(มิตรภาพ 15)
+         * พัฒนาด้วย Three.js สไตล์ Low-Poly สีสันสดใส
+         * อัปเดตล่าสุด:
+         * 1. เพิ่มหลังคาทางเดินเชื่อมสีดำตรงกลาง ระหว่างตึกภัทรโกสุมกับตึกพิมลบุษบา
+         * 2. ปรับถนนหน้าตึกภัทรโกสุมให้เลี้ยวโค้งต่อเนื่องตัดเชื่อมต่อกับถนนฝั่งตะวันตก (หน้าโรงน้ำ / ตึก ICT)
+         * 3. เพิ่มลานจอดรถหน้าโรงเรียนฝั่งขวาของประตูทางเข้า หลังคาสีเหลืองส้ม
+         * 4. เพิ่มจุดตั้งถังขยะคัดแยกบริเวณสุดถนนด้านหน้าใกล้ลานจอดรถ
+         * 5. ขยับแนวกำแพงฝั่งตะวันตกเข้ามาชิดติดกับถังขยะ และขยับห้องน้ำหลังตึกมัธยมไม่ให้ทับกับกำแพง
+         */
+
+        // --- ตัวแปรหลักของ Scene ---
+        let scene, camera, renderer, labelRenderer, controls;
+        let sunLight, moonLight, ambientLight, hemiLight;
+        let sunMesh, moonMesh, starField;
+        let clouds = [];          // ก้อนเมฆ 3D ลอยบนท้องฟ้า
+        let movingCars = [];      // รถยนต์ที่วิ่งบนถนน
+        let walkingPeople = [];   // นักเรียนและครูเดินในโรงเรียน
+        let buildingWindows = []; // เก็บวัสดุหน้าต่างเพื่อให้ส่องสว่างตอนกลางคืน
+        let streetLights = [];    // เก็บโคมไฟถนนและ PointLight
+        let buildingMeshes = {};  // เก็บ Group ของแต่ละอาคาร
+        let labelElements = {};   // เก็บ DOM ของป้ายชื่อ
+        let activeLocationId = null;
+
+        // สำหรับอนิเมชันการเคลื่อนที่ของกล้องแบบนุ่มนวล
+        let cameraTween = {
+            active: false,
+            startPos: new THREE.Vector3(),
+            endPos: new THREE.Vector3(),
+            startTarget: new THREE.Vector3(),
+            endTarget: new THREE.Vector3(),
+            progress: 0,
+            duration: 1.2
+        };
+
+        // มุมมองภาพรวมเริ่มต้น
+        const OVERVIEW_CAMERA = {
+            pos: new THREE.Vector3(0, 86, 102),
+            target: new THREE.Vector3(0, 0, 3)
+        };
+
+        // ข้อมูลอาคารและสถานที่ทั้งหมด
+        const LOCATIONS = [
+            {
+                id: 'entrance',
+                name: 'ประตูทางเข้า & ป้ายโรงเรียน',
+                badgeColor: '#ef4444',
+                zone: 'ด้านหน้า (ทิศเหนือ)',
+                desc: 'บริเวณด้านหน้าโรงเรียนติดถนนใหญ่ ประกอบด้วยซุ้มประตูเหล็กทางเข้า ป้ายชื่อ "โรงเรียนวัดศรีสุนทร(มิตรภาพ 15)" และบ้านเล็กป้อมยามข้างตึกปทุมบงกช',
+                pos: { x: -24, y: 0, z: -42 },
+                camOffset: { x: -16, y: 15, z: -72 },
+                labelHeight: 9
+            },
+            {
+                id: 'front_parking',
+                name: 'ลานจอดรถหน้าโรงเรียน',
+                badgeColor: '#f59e0b',
+                zone: 'ด้านหน้าฝั่งตะวันตกเฉียงเหนือ',
+                desc: 'ลานจอดรถสำหรับบุคลากรและผู้มาติดต่อ บริเวณด้านหน้าโรงเรียนใกล้ประตูทางเข้า มุงหลังคาโทนสีเหลืองส้มสดใส',
+                pos: { x: -37.5, y: 0, z: -48.5 },
+                camOffset: { x: -32, y: 18, z: -72 },
+                labelHeight: 7.5
+            },
+            {
+                id: 'trash_station',
+                name: 'จุดคัดแยกขยะและถังขยะ',
+                badgeColor: '#16a34a',
+                zone: 'ริมกำแพงฝั่งตะวันตกเฉียงเหนือ',
+                desc: 'จุดรวบรวมและคัดแยกขยะ 4 ประเภท (ขยะทั่วไป รีไซเคิล อินทรีย์ และอันตราย) ตั้งอยู่ชิดแนวกำแพงโรงเรียนบริเวณมุมถนนด้านหน้า',
+                pos: { x: -46.8, y: 0, z: -38.5 },
+                camOffset: { x: -35, y: 14, z: -55 },
+                labelHeight: 5.5
+            },
+            {
+                id: 'patum',
+                name: 'ตึกปทุมบงกช',
+                badgeColor: '#0284c7',
+                zone: 'อาคารด้านหน้า (ทิศเหนือ)',
+                desc: 'อาคารเรียนผนังสีฟ้าหลังคาสีน้ำเงิน ตั้งอยู่แนวหน้าสุดฝั่งทิศเหนือขนานกับถนนหน้าโรงเรียน มีป้ายชื่อโรงเรียนและบ้านเล็กอยู่ด้านข้าง',
+                pos: { x: -1.5, y: 0, z: -49 },
+                camOffset: { x: -4, y: 24, z: -22 },
+                labelHeight: 11
+            },
+            {
+                id: 'mathayom',
+                name: 'ตึกมัธยม',
+                badgeColor: '#ea580c',
+                zone: 'โซนตะวันตก (ซ้ายบน)',
+                desc: 'อาคารเรียนระดับมัธยมศึกษาผนังสีส้มหลังคาสีน้ำตาล มีหลังคาเล็กชั้น 1 สีส้มยื่นคลุมหน้าถนน 2 เมตร',
+                pos: { x: -36.5, y: 0, z: -16 },
+                camOffset: { x: -12, y: 26, z: -2 },
+                labelHeight: 12.5
+            },
+            {
+                id: 'ict',
+                name: 'ตึก ICT',
+                badgeColor: '#475569',
+                zone: 'โซนตะวันตก (ซ้ายกลาง)',
+                desc: 'อาคารศูนย์เทคโนโลยีสารสนเทศและการสื่อสาร (ICT) ผนังสีขาวหลังคาทรงปั้นหยาสีดำ ตั้งอยู่ถัดจากตึกมัธยม',
+                pos: { x: -36, y: 0, z: 6 },
+                camOffset: { x: -12, y: 24, z: 22 },
+                labelHeight: 12
+            },
+            {
+                id: 'water_station',
+                name: 'โรงน้ำ (จุดบริการน้ำดื่ม)',
+                badgeColor: '#9333ea',
+                zone: 'โซนบริการนักเรียน (ซ้ายล่าง)',
+                desc: 'อาคารโรงผลิตน้ำดื่มสะอาดบริการนักเรียนและบุคลากร ตั้งอยู่ถัดจากตึก ICT ติดถนนเชื่อมหน้าตึกภัทรโกสุม',
+                pos: { x: -34, y: 0, z: 23 },
+                camOffset: { x: -16, y: 18, z: 38 },
+                labelHeight: 8.5
+            },
+            {
+                id: 'toilet_1',
+                name: 'ห้องน้ำ (หลังตึกมัธยม)',
+                badgeColor: '#6366f1',
+                zone: 'หลังตึกมัธยม (ทิศตะวันตก)',
+                desc: 'อาคารห้องน้ำจุดที่ 1 ตั้งอยู่บริเวณด้านหลังตึกมัธยม เว้นระยะห่างจากแนวกำแพงรั้วฝั่งตะวันตกอย่างเป็นระเบียบ',
+                pos: { x: -44.2, y: 0, z: -15 },
+                camOffset: { x: -24, y: 20, z: 4 },
+                labelHeight: 8.0
+            },
+            {
+                id: 'toilet_2',
+                name: 'ห้องน้ำ (ข้างตึกปทุมบงกช)',
+                badgeColor: '#6366f1',
+                zone: 'ข้างขวาตึกปทุมบงกช (ทิศเหนือ)',
+                desc: 'อาคารห้องน้ำจุดที่ 2 ตั้งอยู่บริเวณด้านขวาของตึกปทุมบงกช ใกล้ถนนด้านหน้าโรงเรียน',
+                pos: { x: 16, y: 0, z: -49 },
+                camOffset: { x: 14, y: 20, z: -26 },
+                labelHeight: 8.0
+            },
+            {
+                id: 'toilet_3',
+                name: 'ห้องน้ำ (หลังตึกมุกดาวดี)',
+                badgeColor: '#6366f1',
+                zone: 'หลังตึกมุกดาวดี (ทิศตะวันออก)',
+                desc: 'อาคารห้องน้ำจุดที่ 3 ตั้งอยู่บริเวณด้านหลังตึกมุกดาวดี ฝั่งทิศตะวันออกของโรงเรียน',
+                pos: { x: 52, y: 0, z: -6 },
+                camOffset: { x: 28, y: 20, z: 12 },
+                labelHeight: 8.0
+            },
+            {
+                id: 'rossukhon',
+                name: 'ตึกรสสุคนธ์',
+                badgeColor: '#ec4899',
+                zone: 'โซนตะวันออก (ขวาบน)',
+                desc: 'อาคารเรียนผนังสีชมพูหลังคาสีดำ ตั้งอยู่บริเวณมุมขวาบนของโรงเรียน ติดถนนโค้งด้านทิศตะวันออก',
+                pos: { x: 37, y: 0, z: -34 },
+                camOffset: { x: 14, y: 24, z: -16 },
+                labelHeight: 11
+            },
+            {
+                id: 'teacher_houses',
+                name: 'บ้านพักครู (2 หลัง)',
+                badgeColor: '#1e293b',
+                zone: 'ด้านหลังตึกรสสุคนธ์ (ทิศตะวันออก)',
+                desc: 'บ้านพักสวัสดิการข้าราชการครูจำนวน 2 หลัง โทนสีดำโมเดิร์น ตั้งอยู่บริเวณพื้นที่ด้านหลังตึกรสสุคนธ์',
+                pos: { x: 50, y: 0, z: -34 },
+                camOffset: { x: 28, y: 22, z: -14 },
+                labelHeight: 8.5
+            },
+            {
+                id: 'mukdawadee',
+                name: 'ตึกมุกดาวดี',
+                badgeColor: '#f472b6',
+                zone: 'โซนตะวันออก (ขวากลาง)',
+                desc: 'อาคารเรียนขนาดใหญ่ผนังสีชมพูอ่อนหลังคาสีเทา ตั้งอยู่ถัดจากตึกรสสุคนธ์ ขนานไปกับลานอเนกประสงค์',
+                pos: { x: 42, y: 0, z: -7 },
+                camOffset: { x: 14, y: 26, z: 10 },
+                labelHeight: 12
+            },
+            {
+                id: 'pimonbutsaba',
+                name: 'ตึกพิมลบุษบา',
+                badgeColor: '#22c55e',
+                zone: 'โซนตะวันออกเฉียงใต้',
+                desc: 'อาคารเรียนผนังสีเขียวสดใสหลังคาสีเทา มีหลังคาทางเดินเชื่อมสีดำเชื่อมต่อกับตึกภัทรโกสุม ด้านหน้าติดถนน',
+                pos: { x: 29, y: 0, z: 23 },
+                camOffset: { x: 20, y: 25, z: 46 },
+                labelHeight: 12
+            },
+            {
+                id: 'pattarakosum',
+                name: 'ตึกภัทรโกสุม',
+                badgeColor: '#15803d',
+                zone: 'โซนใต้ (กลางล่าง)',
+                desc: 'อาคารเรียนผนังสีเขียวเข้มหลังคาสีดำ มีหลังคาเล็กชั้น 1 สีดำยื่นคลุมหน้าถนนและหลังคาเชื่อมสีดำต่อไปยังตึกพิมลบุษบา',
+                pos: { x: -1, y: 0, z: 31 },
+                camOffset: { x: -12, y: 22, z: 12 },
+                labelHeight: 12.5
+            },
+            {
+                id: 'canteen',
+                name: 'โรงอาหาร',
+                badgeColor: '#84cc16',
+                zone: 'โซนใต้สุด',
+                desc: 'โรงอาหารกลางขนาดใหญ่ผนังสีเขียวอ่อนหลังคาสีเทา รองรับนักเรียนได้จำนวนมาก ตั้งอยู่บริเวณด้านใต้สุดของโรงเรียน',
+                pos: { x: 12, y: 0, z: 45 },
+                camOffset: { x: 12, y: 24, z: 70 },
+                labelHeight: 11
+            },
+            {
+                id: 'sufficiency_garden',
+                name: 'สวนเศรษฐกิจพอเพียง',
+                badgeColor: '#f59e0b',
+                zone: 'โซนเกษตรและเรียนรู้ (ขวาล่าง)',
+                desc: 'พื้นที่แปลงผักสาธิต 3 แปลงจัดวางเป็นระเบียบด้านหน้าศาลาพักผ่อนโทนสีส้มเหลือง พร้อมพืชผักสวนครัวสีเขียวสดใส',
+                pos: { x: 45, y: 0, z: 35 },
+                camOffset: { x: 32, y: 22, z: 58 },
+                labelHeight: 9
+            },
+            {
+                id: 'playground',
+                name: 'สนามเด็กเล่น',
+                badgeColor: '#ef4444',
+                zone: 'โซนสวนและนันทนาการ (กลางซ้าย)',
+                desc: 'สนามเด็กเล่นพื้นสีขาวขอบดำ ติดถนนโค้งหน้าตึกภัทรโกสุม-ตึกพิมลบุษบา พร้อมเครื่องเล่นสีสันสดใสและต้นไม้ร่มรื่น',
+                pos: { x: -14, y: 0, z: 10.5 },
+                camOffset: { x: -14, y: 18, z: 32 },
+                labelHeight: 9.5
+            },
+            {
+                id: 'playground_pavilion',
+                name: 'ศาลาพักผ่อน (ข้างสนามเด็กเล่น)',
+                badgeColor: '#f97316',
+                zone: 'ข้างสนามเด็กเล่น (โซนกลางซ้าย)',
+                desc: 'ศาลาพักผ่อนเปิดโล่งไม่มีกำแพง โครงสร้างเสาสีส้ม หลังคาสีดำ ตั้งอยู่บนพื้นปูนยกระดับสีส้มอ่อนข้างสนามเด็กเล่น',
+                pos: { x: -4.8, y: 0.35, z: 9.5 },
+                camOffset: { x: -4, y: 16, z: 26 },
+                labelHeight: 7.5
+            },
+            {
+                id: 'rest_tables',
+                name: 'ซุ้มโต๊ะนั่งพักผ่อน (3 ชุด)',
+                badgeColor: '#0ea5e9',
+                zone: 'พื้นต่างระดับระหว่างลานปูนและตึกมุกดาวดี',
+                desc: 'ชุดโต๊ะกลมพร้อมเก้าอี้นั่งพักผ่อนคล้ายโต๊ะจีน จำนวน 3 ชุด โทนสีแดง สีฟ้า และสีเขียว ตั้งอยู่บนพื้นปูนนูนต่างระดับสีส้มอ่อน',
+                pos: { x: 25.0, y: 0.35, z: -12 },
+                camOffset: { x: 10, y: 18, z: 4 },
+                labelHeight: 7.0
+            },
+            {
+                id: 'fish_ponds',
+                name: 'บ่อปลา (3 บ่อ)',
+                badgeColor: '#06b6d4',
+                zone: 'โซนบ่อปลาหน้าตึกพิมลบุษบา',
+                desc: 'บ่อเลี้ยงปลาสวยงามและปลาเศรษฐกิจจำนวน 3 บ่อเรียงตัวเป็นระเบียบชัดเจน พร้อมน้ำสีฟ้าสดใสและปลาแหวกว่าย',
+                pos: { x: 30.5, y: 0, z: 33.5 },
+                camOffset: { x: 24, y: 17, z: 48 },
+                labelHeight: 6.5
+            },
+            {
+                id: 'sports_field',
+                name: 'สนามกีฬาและลานอเนกประสงค์',
+                badgeColor: '#10b981',
+                zone: 'ใจกลางโรงเรียน',
+                desc: 'สนามฟุตซอลและบาสเกตบอลมาตรฐานพร้อมโดมหลังคาโค้งมีขาตั้งโดยรอบ ลานปูนอเนกประสงค์ และเสาธงชาติไทยด้านทิศเหนือ',
+                pos: { x: 2, y: 0, z: -13 },
+                camOffset: { x: 2, y: 40, z: 22 },
+                labelHeight: 8
+            }
+        ];
+
+        // --- เริ่มต้นการทำงาน ---
+        window.onload = function () {
+            try {
+                initThreeJS();
+                buildSchoolEnvironment();
+                buildUI();
+                setupEventListeners();
+                updateTimeOfDay(10.5); // เริ่มต้นเวลา 10:30 น. (กลางวันสดใส)
+
+                // อัปเดตจำนวนจุดในเมนู
+                const countBadge = document.getElementById('location-count');
+                if (countBadge) countBadge.textContent = `${LOCATIONS.length} จุด`;
+
+                // ซ่อนหน้าจอโหลด
+                setTimeout(() => {
+                    const loader = document.getElementById('loader');
+                    if (loader) {
+                        loader.style.opacity = '0';
+                        setTimeout(() => loader.remove(), 500);
+                    }
+                }, 600);
+
+                animate();
+            } catch (err) {
+                console.error('เกิดข้อผิดพลาดในการสร้างแผนที่ 3 มิติ:', err);
+            }
+        };
+
+        function initThreeJS() {
+            const container = document.getElementById('canvas-container');
+            const labelContainer = document.getElementById('label-container');
+
+            // 1. Scene & Fog
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x7dd3fc);
+            scene.fog = new THREE.FogExp2(0x7dd3fc, 0.0011);
+
+            // 2. Camera
+            camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.5, 1100);
+            camera.position.copy(OVERVIEW_CAMERA.pos);
+
+            // 3. WebGL Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 0.94;
+            container.appendChild(renderer.domElement);
+
+            // 4. CSS2D Renderer สำหรับป้ายชื่อภาษาไทยลอยเหนืออาคาร
+            labelRenderer = new THREE.CSS2DRenderer();
+            labelRenderer.setSize(window.innerWidth, window.innerHeight);
+            labelRenderer.domElement.style.position = 'absolute';
+            labelRenderer.domElement.style.top = '0px';
+            labelRenderer.domElement.style.pointerEvents = 'none';
+            labelContainer.appendChild(labelRenderer.domElement);
+
+            // 5. OrbitControls
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.target.copy(OVERVIEW_CAMERA.target);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.maxPolarAngle = Math.PI / 2 - 0.03;
+            controls.minDistance = 12;
+            controls.maxDistance = 260;
+            controls.panSpeed = 0.95;
+            controls.rotateSpeed = 0.75;
+
+            // 6. ระบบแสงสว่างสมจริง
+            hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x1a2e05, 0.45);
+            hemiLight.position.set(0, 120, 0);
+            scene.add(hemiLight);
+
+            ambientLight = new THREE.AmbientLight(0xfef3c7, 0.22);
+            scene.add(ambientLight);
+
+            // แสงดวงอาทิตย์หลัก
+            sunLight = new THREE.DirectionalLight(0xfff7ed, 1.55);
+            sunLight.position.set(55, 95, 40);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 4096;
+            sunLight.shadow.mapSize.height = 4096;
+            sunLight.shadow.camera.near = 10;
+            sunLight.shadow.camera.far = 300;
+            const d = 95;
+            sunLight.shadow.camera.left = -d;
+            sunLight.shadow.camera.right = d;
+            sunLight.shadow.camera.top = d;
+            sunLight.shadow.camera.bottom = -d;
+            sunLight.shadow.bias = -0.0004;
+            scene.add(sunLight);
+
+            // แสงจันทร์ตอนกลางคืน
+            moonLight = new THREE.DirectionalLight(0x93c5fd, 0);
+            moonLight.position.set(-60, 75, -40);
+            scene.add(moonLight);
+
+            // ดวงอาทิตย์และดวงจันทร์
+            sunMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(6, 16, 16),
+                new THREE.MeshBasicMaterial({ color: 0xfef08a })
+            );
+            scene.add(sunMesh);
+
+            moonMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(4.5, 16, 16),
+                new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+            );
+            scene.add(moonMesh);
+
+            createStarField();
+        }
+
+        // สร้างท้องฟ้าดวงดาวสำหรับเวลากลางคืน
+        function createStarField() {
+            const starGeom = new THREE.BufferGeometry();
+            const starCount = 900;
+            const positions = new Float32Array(starCount * 3);
+            for (let i = 0; i < starCount * 3; i += 3) {
+                const r = 220 + Math.random() * 140;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.random() * (Math.PI * 0.45);
+                positions[i] = r * Math.sin(phi) * Math.cos(theta);
+                positions[i + 1] = r * Math.cos(phi) + 20;
+                positions[i + 2] = r * Math.sin(phi) * Math.sin(theta);
+            }
+            starGeom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const starMat = new THREE.PointsMaterial({
+                color: 0xffffff,
+                size: 1.5,
+                transparent: true,
+                opacity: 0
+            });
+            starField = new THREE.Points(starGeom, starMat);
+            scene.add(starField);
+        }
+
+        // สร้างก้อนเมฆ Low-Poly
+        function createLowPolyCloud(x, y, z, scale = 1) {
+            const cloudGroup = new THREE.Group();
+            const cloudMat = new THREE.MeshStandardMaterial({
+                color: 0xffffff,
+                roughness: 0.9,
+                metalness: 0.0,
+                flatShading: true,
+                transparent: true,
+                opacity: 0.92
+            });
+
+            const puffs = [
+                { px: 0, py: 0, pz: 0, r: 3.4 },
+                { px: -3.0, py: -0.4, pz: 0.4, r: 2.5 },
+                { px: 3.1, py: -0.3, pz: -0.3, r: 2.7 },
+                { px: 1.3, py: 1.4, pz: 0.5, r: 2.4 },
+                { px: -1.4, py: 1.1, pz: -0.4, r: 2.2 }
+            ];
+
+            puffs.forEach(p => {
+                const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(p.r, 1), cloudMat);
+                mesh.position.set(p.px, p.py, p.pz);
+                cloudGroup.add(mesh);
+            });
+
+            cloudGroup.scale.setScalar(scale);
+            cloudGroup.position.set(x, y, z);
+            scene.add(cloudGroup);
+
+            clouds.push({
+                mesh: cloudGroup,
+                mat: cloudMat,
+                speed: 0.8 + Math.random() * 0.9
+            });
+        }
+
+        // --- ฟังก์ชันช่วยสร้างวัตถุ Low-Poly ---
+        function createMaterial(color, roughness = 0.78, metalness = 0.05, emissive = 0x000000, emissiveIntensity = 0) {
+            return new THREE.MeshStandardMaterial({
+                color: color,
+                roughness: roughness,
+                metalness: metalness,
+                emissive: emissive,
+                emissiveIntensity: emissiveIntensity,
+                flatShading: true
+            });
+        }
+
+        // สร้างหลังคาทรงจั่ว / ปั้นหยาแบบ Low-Poly
+        function createPitchedRoof(width, height, depth, color, type = 'gable') {
+            const roofGroup = new THREE.Group();
+            const mat = createMaterial(color, 0.62);
+
+            if (type === 'gable') {
+                const shape = new THREE.Shape();
+                shape.moveTo(-depth / 2, 0);
+                shape.lineTo(depth / 2, 0);
+                shape.lineTo(0, height);
+                shape.closePath();
+
+                const extrudeSettings = { steps: 1, depth: width, bevelEnabled: false };
+                const geom = new THREE.ExtrudeGeometry(shape, extrudeSettings);
+                geom.rotateY(Math.PI / 2);
+                geom.translate(-width / 2, 0, 0);
+                const mesh = new THREE.Mesh(geom, mat);
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+                roofGroup.add(mesh);
+            } else {
+                const geom = new THREE.ConeGeometry(Math.max(width, depth) * 0.72, height, 4);
+                geom.rotateY(Math.PI / 4);
+                geom.scale(width / Math.max(width, depth), 1, depth / Math.max(width, depth));
+                geom.translate(0, height / 2, 0);
+                const mesh = new THREE.Mesh(geom, mat);
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+                roofGroup.add(mesh);
+            }
+            return roofGroup;
+        }
+
+        /**
+         * สร้างหลังคาเล็กชั้น 1 (กันสาด/หลังคาทางเดินหน้าตึก) สูงถึงแค่ชั้น 1 ยื่นออกมาคลุมหน้าถนน 2 เมตร
+         * direction: 1 = ยื่นไปด้าน +Z (ด้านหน้าตาม local), -1 = ยื่นไปด้าน -Z (สลับไปอีกฝั่งตรงข้าม)
+         */
+        function createFirstFloorRoadCanopy(spanLength, overhangDepth, canopyColor, postColor, direction = 1) {
+            const canopyGroup = new THREE.Group();
+            const roofMat = createMaterial(canopyColor, 0.58, 0.1);
+            const postMat = createMaterial(postColor, 0.65, 0.2);
+
+            const floor1Height = 3.2; // ระดับความสูงชั้น 1
+
+            // แผ่นหลังคาเล็กเอียงเล็กน้อยให้น้ำฝนไหลลงสู่ฝั่งถนน
+            const slab = new THREE.Mesh(
+                new THREE.BoxGeometry(spanLength, 0.22, overhangDepth),
+                roofMat
+            );
+            slab.position.set(0, floor1Height, direction * (overhangDepth / 2));
+            slab.rotation.x = direction * 0.08;
+            slab.castShadow = true;
+            slab.receiveShadow = true;
+            canopyGroup.add(slab);
+
+            // สันหลังคาเล็กด้านบนเพิ่มมิติ
+            const ridge = new THREE.Mesh(
+                new THREE.BoxGeometry(spanLength, 0.16, 0.35),
+                roofMat
+            );
+            ridge.position.set(0, floor1Height + 0.16, direction * 0.35);
+            ridge.castShadow = true;
+            canopyGroup.add(ridge);
+
+            // เสารองรับหลังคาเล็กชั้น 1 ริมขอบยื่น (สูงไม่เกินชั้น 1)
+            const postCount = Math.max(3, Math.floor(spanLength / 5.5) + 1);
+            for (let i = 0; i < postCount; i++) {
+                const px = -spanLength / 2 + 0.6 + (i / (postCount - 1)) * (spanLength - 1.2);
+                const post = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.11, 0.13, floor1Height, 8),
+                    postMat
+                );
+                post.position.set(px, floor1Height / 2, direction * (overhangDepth - 0.15));
+                post.castShadow = true;
+                canopyGroup.add(post);
+            }
+
+            return canopyGroup;
+        }
+
+        // สร้างอาคารเรียนมาตรฐาน พร้อมรองรับหลังคาเล็กชั้น 1 ยื่นหน้าตึก (2 เมตร)
+        function createSchoolBuilding(options) {
+            const {
+                width = 24,
+                height = 6.2,
+                depth = 8,
+                wallColor = 0xf8fafc,
+                trimColor = 0xe2e8f0,
+                roofColor = 0xb91c1c,
+                roofType = 'gable',
+                roofHeight = 2.6,
+                floors = 2,
+                rotationY = 0,
+                canopy = null
+            } = options;
+
+            const group = new THREE.Group();
+
+            // ฐานอาคาร
+            const baseMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(width + 0.6, 0.5, depth + 0.6),
+                createMaterial(0x94a3b8, 0.9)
+            );
+            baseMesh.position.y = 0.25;
+            baseMesh.receiveShadow = true;
+            group.add(baseMesh);
+
+            // ตัวอาคารหลัก (สีผนัง)
+            const bodyMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(width, height, depth),
+                createMaterial(wallColor, 0.72)
+            );
+            bodyMesh.position.y = 0.5 + height / 2;
+            bodyMesh.castShadow = true;
+            bodyMesh.receiveShadow = true;
+            group.add(bodyMesh);
+
+            // ระเบียง / คาดเอวอาคาร
+            if (floors >= 2) {
+                const trimMesh = new THREE.Mesh(
+                    new THREE.BoxGeometry(width + 0.3, 0.35, depth + 0.3),
+                    createMaterial(trimColor, 0.68)
+                );
+                trimMesh.position.y = 0.5 + height / 2;
+                trimMesh.castShadow = true;
+                group.add(trimMesh);
+            }
+
+            // หน้าต่างเรียงตามความยาว
+            const winMat = new THREE.MeshStandardMaterial({
+                color: 0x38bdf8,
+                roughness: 0.2,
+                metalness: 0.3,
+                emissive: 0xfef08a,
+                emissiveIntensity: 0.0
+            });
+            buildingWindows.push(winMat);
+
+            const cols = Math.max(2, Math.floor(width / 2.6));
+            const spacingX = (width - 2.0) / cols;
+            for (let f = 0; f < floors; f++) {
+                const winY = 0.5 + (height / floors) * (f + 0.55);
+                for (let c = 0; c < cols; c++) {
+                    const winX = -width / 2 + 1.0 + spacingX * (c + 0.5);
+                    const winGeom = new THREE.BoxGeometry(1.25, 1.05, depth + 0.12);
+                    const winMesh = new THREE.Mesh(winGeom, winMat);
+                    winMesh.position.set(winX, winY, 0);
+                    group.add(winMesh);
+                }
+            }
+
+            // หลังคาหลักชั้นบนสุด
+            const roof = createPitchedRoof(width + 1.2, roofHeight, depth + 1.2, roofColor, roofType);
+            roof.position.y = 0.5 + height;
+            group.add(roof);
+
+            // หลังคาเล็กชั้น 1 ยื่นออกมา 2 เมตร
+            if (canopy) {
+                const cLen = canopy.length || (width - 1.0);
+                const cDepth = canopy.overhang || 2.0;
+                const dir = canopy.side === 'back' ? -1 : 1;
+                const canopyMesh = createFirstFloorRoadCanopy(
+                    cLen,
+                    cDepth,
+                    canopy.color,
+                    canopy.postColor || 0x334155,
+                    dir
+                );
+                canopyMesh.position.set(0, 0.5, dir * (depth / 2));
+                group.add(canopyMesh);
+            }
+
+            group.rotation.y = rotationY;
+            return group;
+        }
+
+        // สร้างหลังคาทางเดินเชื่อมตรงกลางสีดำระหว่างตึกภัทรโกสุมกับตึกพิมลบุษบา (ตามวงสีเขียวภาพที่ 1)
+        function createCoveredWalkwayBetweenBuildings(pStart, pEnd, width = 3.8, roofColor = 0x111827) {
+            const bridgeGroup = new THREE.Group();
+            const dx = pEnd.x - pStart.x;
+            const dz = pEnd.z - pStart.z;
+            const spanLen = Math.hypot(dx, dz);
+            const midX = (pStart.x + pEnd.x) / 2;
+            const midZ = (pStart.z + pEnd.z) / 2;
+            const angle = Math.atan2(dz, dx);
+
+            const deckMat = createMaterial(0x94a3b8, 0.85);
+            const postMat = createMaterial(0x1e293b, 0.6, 0.3);
+
+            // พื้นทางเดินเชื่อมปูนยกระดับเล็กน้อย
+            const floorDeck = new THREE.Mesh(
+                new THREE.BoxGeometry(spanLen + 1.2, 0.28, width),
+                deckMat
+            );
+            floorDeck.position.y = 0.14;
+            floorDeck.receiveShadow = true;
+            bridgeGroup.add(floorDeck);
+
+            // หลังคาจั่วสีดำเชื่อมตรงกลางระหว่างสองอาคาร
+            const walkwayHeight = 4.6;
+            const roof = createPitchedRoof(spanLen + 1.8, 1.55, width + 0.9, roofColor, 'gable');
+            roof.position.y = walkwayHeight;
+            bridgeGroup.add(roof);
+
+            // คานรับหลังคาสีดำ
+            const beam = new THREE.Mesh(
+                new THREE.BoxGeometry(spanLen + 1.2, 0.25, width + 0.3),
+                createMaterial(roofColor, 0.6)
+            );
+            beam.position.y = walkwayHeight - 0.12;
+            beam.castShadow = true;
+            bridgeGroup.add(beam);
+
+            // เสาเหล็กค้ำยัน 2 ฝั่ง
+            const postCount = 3;
+            for (let i = 0; i < postCount; i++) {
+                const px = -spanLen / 2 + 0.4 + (i / (postCount - 1)) * (spanLen - 0.8);
+                [-width / 2 + 0.22, width / 2 - 0.22].forEach(pz => {
+                    const post = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.13, 0.15, walkwayHeight, 8),
+                        postMat
+                    );
+                    post.position.set(px, walkwayHeight / 2, pz);
+                    post.castShadow = true;
+                    bridgeGroup.add(post);
+                });
+            }
+
+            bridgeGroup.position.set(midX, 0, midZ);
+            bridgeGroup.rotation.y = -angle;
+            return bridgeGroup;
+        }
+
+        // สร้างลานจอดรถหน้าโรงเรียน หลังคาสีเหลืองส้ม (ตามกรอบสีแดงภาพที่ 3)
+        function createFrontParkingShelter(width = 16.5, depth = 7.2) {
+            const parkGroup = new THREE.Group();
+
+            // พื้นลานจอดรถคอนกรีตสีเทาอ่อนพร้อมเส้นช่องจอดสีขาว
+            const lotFloor = new THREE.Mesh(
+                new THREE.BoxGeometry(width + 0.8, 0.16, depth + 2.4),
+                createMaterial(0x64748b, 0.88)
+            );
+            lotFloor.position.set(0, 0.06, 0.8);
+            lotFloor.receiveShadow = true;
+            parkGroup.add(lotFloor);
+
+            // เส้นแบ่งช่องจอดรถ 5 ช่อง
+            const stripeMat = createMaterial(0xfef08a, 0.5);
+            const bayCount = 5;
+            const bayWidth = width / bayCount;
+            for (let i = 0; i <= bayCount; i++) {
+                const lx = -width / 2 + i * bayWidth;
+                const line = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.16, 0.18, depth - 0.4),
+                    stripeMat
+                );
+                line.position.set(lx, 0.07, 0);
+                parkGroup.add(line);
+            }
+
+            // หลังคาโรงจอดรถโทนสีเหลืองส้ม (Sloped Canopy)
+            const roofHeight = 3.5;
+            const roofMat = createMaterial(0xf59e0b, 0.55, 0.1);
+            const fasciaMat = createMaterial(0xea580c, 0.6);
+            const postMat = createMaterial(0x334155, 0.5, 0.4);
+
+            const canopyMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(width + 1.0, 0.24, depth + 1.0),
+                roofMat
+            );
+            canopyMesh.position.set(0, roofHeight, 0);
+            canopyMesh.rotation.x = -0.07; // เอียงระบายน้ำฝน
+            canopyMesh.castShadow = true;
+            canopyMesh.receiveShadow = true;
+            parkGroup.add(canopyMesh);
+
+            // ขอบคิ้วหลังคาสีส้มเข้ม
+            const frontFascia = new THREE.Mesh(
+                new THREE.BoxGeometry(width + 1.1, 0.32, 0.22),
+                fasciaMat
+            );
+            frontFascia.position.set(0, roofHeight + 0.22, (depth + 1.0) / 2);
+            frontFascia.castShadow = true;
+            parkGroup.add(frontFascia);
+
+            const backFascia = new THREE.Mesh(
+                new THREE.BoxGeometry(width + 1.1, 0.32, 0.22),
+                fasciaMat
+            );
+            backFascia.position.set(0, roofHeight - 0.22, -(depth + 1.0) / 2);
+            backFascia.castShadow = true;
+            parkGroup.add(backFascia);
+
+            // เสาเหล็กค้ำยันโรงจอดรถ
+            const postCols = 4;
+            for (let c = 0; c < postCols; c++) {
+                const px = -width / 2 + 0.4 + (c / (postCols - 1)) * (width - 0.8);
+                [-depth / 2 + 0.25, depth / 2 - 0.25].forEach((pz, rIdx) => {
+                    const h = rIdx === 0 ? roofHeight - 0.2 : roofHeight + 0.18;
+                    const post = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.14, 0.16, h, 8),
+                        postMat
+                    );
+                    post.position.set(px, h / 2, pz);
+                    post.castShadow = true;
+                    parkGroup.add(post);
+                });
+            }
+
+            // จอดรถยนต์จำลอง 2 คันในช่องจอดให้ดูมีชีวิตชีวา
+            const parkedColors = [0xf8fafc, 0x3b82f6];
+            [0, 3].forEach((slotIdx, idx) => {
+                const car = new THREE.Group();
+                const cx = -width / 2 + bayWidth * (slotIdx + 0.5);
+                const body = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.85, 0.78, 3.6),
+                    createMaterial(parkedColors[idx], 0.35, 0.2)
+                );
+                body.position.y = 0.6;
+                body.castShadow = true;
+                car.add(body);
+
+                const cabin = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.55, 0.68, 1.95),
+                    createMaterial(0x1e293b, 0.25, 0.1)
+                );
+                cabin.position.set(0, 1.28, -0.15);
+                cabin.castShadow = true;
+                car.add(cabin);
+
+                car.position.set(cx, 0.08, 0);
+                parkGroup.add(car);
+            });
+
+            return parkGroup;
+        }
+
+        // สร้างจุดตั้งถังขยะคัดแยกประเภทพร้อมหลังคากันฝนเล็กๆ (ตามวงสีเขียวภาพที่ 3)
+        function createTrashBinStation() {
+            const station = new THREE.Group();
+
+            // พื้นปูนรองถังขยะ
+            const pad = new THREE.Mesh(
+                new THREE.BoxGeometry(2.2, 0.18, 4.8),
+                createMaterial(0x94a3b8, 0.85)
+            );
+            pad.position.y = 0.09;
+            pad.receiveShadow = true;
+            station.add(pad);
+
+            // โครงหลังคาคลุมถังขยะ
+            const postMat = createMaterial(0x334155, 0.5);
+            [[-0.85, -2.1], [0.85, -2.1], [-0.85, 2.1], [0.85, 2.1]].forEach(p => {
+                const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 2.2, 6), postMat);
+                post.position.set(p[0], 1.1, p[1]);
+                post.castShadow = true;
+                station.add(post);
+            });
+
+            const miniRoof = new THREE.Mesh(
+                new THREE.BoxGeometry(2.4, 0.14, 5.1),
+                createMaterial(0xf59e0b, 0.6)
+            );
+            miniRoof.position.y = 2.22;
+            miniRoof.rotation.z = 0.08;
+            miniRoof.castShadow = true;
+            station.add(miniRoof);
+
+            // ถังขยะคัดแยก 4 สี (เขียว เหลือง น้ำเงิน แดง)
+            const binColors = [0x22c55e, 0xfacc15, 0x2563eb, 0xef4444];
+            binColors.forEach((col, i) => {
+                const bz = -1.65 + i * 1.1;
+                const binBody = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.85, 1.15, 0.85),
+                    createMaterial(col, 0.45)
+                );
+                binBody.position.set(0, 0.75, bz);
+                binBody.castShadow = true;
+                station.add(binBody);
+
+                const binLid = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.92, 0.22, 0.92),
+                    createMaterial(0x1e293b, 0.5)
+                );
+                binLid.position.set(0, 1.42, bz);
+                binLid.castShadow = true;
+                station.add(binLid);
+            });
+
+            return station;
+        }
+
+        // สร้างป้ายชื่อโรงเรียนแบบฐานอิฐสีน้ำตาล แผ่นป้ายสีแดงขอบทอง ตัวอักษรสีทอง
+        function createSchoolNameSign(text) {
+            const signGroup = new THREE.Group();
+
+            const basePlinth = new THREE.Mesh(
+                new THREE.BoxGeometry(11.4, 0.85, 1.25),
+                createMaterial(0x9a5b25, 0.85)
+            );
+            basePlinth.position.y = 0.425;
+            basePlinth.castShadow = true;
+            basePlinth.receiveShadow = true;
+            signGroup.add(basePlinth);
+
+            const boardHeight = 2.15;
+            const boardWidth = 10.6;
+            const boardDepth = 0.65;
+            const boardMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(boardWidth, boardHeight, boardDepth),
+                createMaterial(0xb94a48, 0.65)
+            );
+            boardMesh.position.y = 0.85 + boardHeight / 2;
+            boardMesh.castShadow = true;
+            boardMesh.receiveShadow = true;
+            signGroup.add(boardMesh);
+
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#b94a48';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.strokeStyle = '#fde047';
+            ctx.lineWidth = 10;
+            ctx.strokeRect(18, 18, canvas.width - 36, canvas.height - 36);
+
+            ctx.lineWidth = 4;
+            ctx.strokeRect(32, 32, canvas.width - 64, canvas.height - 64);
+
+            ctx.fillStyle = '#fef08a';
+            ctx.font = 'bold 54px "Kanit", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.shadowColor = 'rgba(0,0,0,0.35)';
+            ctx.shadowBlur = 6;
+            ctx.shadowOffsetY = 3;
+            ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 4);
+
+            const signTex = new THREE.CanvasTexture(canvas);
+            signTex.encoding = THREE.sRGBEncoding;
+            const faceMat = new THREE.MeshStandardMaterial({
+                map: signTex,
+                roughness: 0.45,
+                metalness: 0.1
+            });
+
+            const frontPlate = new THREE.Mesh(
+                new THREE.PlaneGeometry(boardWidth - 0.1, boardHeight - 0.1),
+                faceMat
+            );
+            frontPlate.position.set(0, 0.85 + boardHeight / 2, -boardDepth / 2 - 0.01);
+            frontPlate.rotation.y = Math.PI;
+            signGroup.add(frontPlate);
+
+            const backPlate = new THREE.Mesh(
+                new THREE.PlaneGeometry(boardWidth - 0.1, boardHeight - 0.1),
+                faceMat
+            );
+            backPlate.position.set(0, 0.85 + boardHeight / 2, boardDepth / 2 + 0.01);
+            signGroup.add(backPlate);
+
+            return signGroup;
+        }
+
+        // สร้างประตูเหล็กบานเลื่อน/บานเปิดแบบซี่เหล็กโปร่ง
+        function createIronGate(spanWidth = 7.0, height = 2.6, isOpen = true) {
+            const gateAssembly = new THREE.Group();
+            const ironMat = createMaterial(0x1e293b, 0.45, 0.75);
+            const goldAccentMat = createMaterial(0xfacc15, 0.4, 0.6);
+
+            const leafWidth = spanWidth / 2 - 0.1;
+
+            const buildLeaf = () => {
+                const leaf = new THREE.Group();
+                [0.25, height * 0.52, height - 0.15].forEach(hy => {
+                    const bar = new THREE.Mesh(
+                        new THREE.BoxGeometry(leafWidth, 0.12, 0.12),
+                        ironMat
+                    );
+                    bar.position.set(leafWidth / 2, hy, 0);
+                    bar.castShadow = true;
+                    leaf.add(bar);
+                });
+
+                [0.06, leafWidth - 0.06].forEach(vx => {
+                    const sideBar = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.12, height, 0.12),
+                        ironMat
+                    );
+                    sideBar.position.set(vx, height / 2, 0);
+                    sideBar.castShadow = true;
+                    leaf.add(sideBar);
+                });
+
+                const barCount = Math.max(5, Math.floor(leafWidth / 0.36));
+                for (let i = 1; i < barCount; i++) {
+                    const bx = (i / barCount) * leafWidth;
+                    const picket = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.035, 0.035, height, 6),
+                        ironMat
+                    );
+                    picket.position.set(bx, height / 2, 0);
+                    picket.castShadow = true;
+                    leaf.add(picket);
+
+                    const tip = new THREE.Mesh(
+                        new THREE.ConeGeometry(0.06, 0.16, 4),
+                        goldAccentMat
+                    );
+                    tip.position.set(bx, height + 0.08, 0);
+                    leaf.add(tip);
+                }
+                return leaf;
+            };
+
+            const leftLeaf = buildLeaf();
+            leftLeaf.position.set(-spanWidth / 2, 0, 0);
+            if (isOpen) {
+                leftLeaf.rotation.y = -Math.PI * 0.42;
+            }
+            gateAssembly.add(leftLeaf);
+
+            const rightLeaf = buildLeaf();
+            rightLeaf.position.set(spanWidth / 2, 0, 0);
+            rightLeaf.scale.x = -1;
+            if (isOpen) {
+                rightLeaf.rotation.y = Math.PI * 0.42;
+            }
+            gateAssembly.add(rightLeaf);
+
+            return gateAssembly;
+        }
+
+        // สร้างต้นไม้ Low-Poly
+        function createLowPolyTree(x, z, scale = 1, type = 0) {
+            const tree = new THREE.Group();
+
+            const trunk = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.25 * scale, 0.4 * scale, 2.2 * scale, 6),
+                createMaterial(0x78350f, 0.9)
+            );
+            trunk.position.y = 1.1 * scale;
+            trunk.castShadow = true;
+            tree.add(trunk);
+
+            const leafColors = [0x22c55e, 0x16a34a, 0x4ade80, 0x15803d];
+            const color = leafColors[type % leafColors.length];
+            const leafMat = createMaterial(color, 0.8);
+
+            if (type % 2 === 0) {
+                const crown1 = new THREE.Mesh(new THREE.IcosahedronGeometry(1.7 * scale, 0), leafMat);
+                crown1.position.y = 3.0 * scale;
+                crown1.castShadow = true;
+                tree.add(crown1);
+
+                const crown2 = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1 * scale, 0), leafMat);
+                crown2.position.set(0.7 * scale, 2.5 * scale, 0.5 * scale);
+                crown2.castShadow = true;
+                tree.add(crown2);
+            } else {
+                const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.6 * scale, 2.2 * scale, 6), leafMat);
+                c1.position.y = 2.6 * scale;
+                c1.castShadow = true;
+                tree.add(c1);
+
+                const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.2 * scale, 2.0 * scale, 6), leafMat);
+                c2.position.y = 3.8 * scale;
+                c2.castShadow = true;
+                tree.add(c2);
+            }
+
+            tree.position.set(x, 0, z);
+            scene.add(tree);
+        }
+
+        // สร้างรถยนต์ Low-Poly วิ่งบนถนน
+        function createLowPolyCar(color, pathPoints, speed = 10, startProgress = 0) {
+            const car = new THREE.Group();
+
+            const chassis = new THREE.Mesh(
+                new THREE.BoxGeometry(2.0, 0.8, 3.9),
+                createMaterial(color, 0.35, 0.2)
+            );
+            chassis.position.y = 0.62;
+            chassis.castShadow = true;
+            car.add(chassis);
+
+            const cabin = new THREE.Mesh(
+                new THREE.BoxGeometry(1.7, 0.72, 2.1),
+                createMaterial(0xf8fafc, 0.25, 0.1)
+            );
+            cabin.position.set(0, 1.35, -0.2);
+            cabin.castShadow = true;
+            car.add(cabin);
+
+            const wheelMat = createMaterial(0x1e293b, 0.9);
+            const wheelOffsets = [
+                [-1.0, 0.38, 1.2], [1.0, 0.38, 1.2],
+                [-1.0, 0.38, -1.2], [1.0, 0.38, -1.2]
+            ];
+            wheelOffsets.forEach(w => {
+                const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.28, 8), wheelMat);
+                wheel.rotation.z = Math.PI / 2;
+                wheel.position.set(w[0], w[1], w[2]);
+                car.add(wheel);
+            });
+
+            const headLightMat = new THREE.MeshStandardMaterial({
+                color: 0xfef9c3,
+                emissive: 0xfef08a,
+                emissiveIntensity: 1.5
+            });
+            const hlLeft = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.22, 0.1), headLightMat);
+            hlLeft.position.set(-0.65, 0.68, 1.97);
+            car.add(hlLeft);
+
+            const hlRight = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.22, 0.1), headLightMat);
+            hlRight.position.set(0.65, 0.68, 1.97);
+            car.add(hlRight);
+
+            scene.add(car);
+            movingCars.push({
+                mesh: car,
+                points: pathPoints,
+                speed: speed,
+                progress: startProgress
+            });
+        }
+
+        // สร้างคนเดิน Low-Poly
+        function createWalkingPerson(shirtColor, pantsColor, waypoints, speed = 2.8, offset = 0) {
+            const person = new THREE.Group();
+
+            const head = new THREE.Mesh(
+                new THREE.SphereGeometry(0.32, 8, 8),
+                createMaterial(0xfed7aa, 0.7)
+            );
+            head.position.y = 1.65;
+            head.castShadow = true;
+            person.add(head);
+
+            const torso = new THREE.Mesh(
+                new THREE.BoxGeometry(0.55, 0.65, 0.32),
+                createMaterial(shirtColor, 0.8)
+            );
+            torso.position.y = 1.12;
+            torso.castShadow = true;
+            person.add(torso);
+
+            const legMat = createMaterial(pantsColor, 0.85);
+            const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.75, 0.22), legMat);
+            leftLeg.position.set(-0.14, 0.4, 0);
+            leftLeg.castShadow = true;
+            person.add(leftLeg);
+
+            const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.75, 0.22), legMat);
+            rightLeg.position.set(0.14, 0.4, 0);
+            rightLeg.castShadow = true;
+            person.add(rightLeg);
+
+            scene.add(person);
+            walkingPeople.push({
+                mesh: person,
+                leftLeg,
+                rightLeg,
+                waypoints,
+                speed,
+                progress: offset,
+                phase: Math.random() * Math.PI * 2
+            });
+        }
+
+        // สร้างเสาไฟถนน
+        function createStreetLamp(x, z, addPointLight = false) {
+            const lampGroup = new THREE.Group();
+
+            const pole = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.12, 0.18, 4.5, 6),
+                createMaterial(0x334155, 0.5, 0.5)
+            );
+            pole.position.y = 2.25;
+            pole.castShadow = true;
+            lampGroup.add(pole);
+
+            const bulbMat = new THREE.MeshStandardMaterial({
+                color: 0xfef9c3,
+                emissive: 0xfbbf24,
+                emissiveIntensity: 0.0
+            });
+            const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), bulbMat);
+            bulb.position.y = 4.6;
+            lampGroup.add(bulb);
+
+            let light = null;
+            if (addPointLight) {
+                light = new THREE.PointLight(0xfbbf24, 0, 26);
+                light.position.set(0, 4.4, 0);
+                lampGroup.add(light);
+            }
+
+            streetLights.push({ bulbMat, light });
+            lampGroup.position.set(x, 0, z);
+            scene.add(lampGroup);
+        }
+
+        // --- สร้างสภาพแวดล้อมและอาคารทั้งหมด ---
+        function buildSchoolEnvironment() {
+            // 1. แผ่นดินกว้างใหญ่ไพศาลรอบโรงเรียน พร้อมทิวเขาสีเขียวเข้มไกลๆ
+            const vastLand = new THREE.Mesh(
+                new THREE.BoxGeometry(620, 2, 620),
+                createMaterial(0x3f7d20, 0.92)
+            );
+            vastLand.position.set(0, -1.1, 0);
+            vastLand.receiveShadow = true;
+            scene.add(vastLand);
+
+            const schoolYard = new THREE.Mesh(
+                new THREE.BoxGeometry(116, 0.22, 126),
+                createMaterial(0x2d7a22, 0.88)
+            );
+            schoolYard.position.set(5.5, -0.04, 0);
+            schoolYard.receiveShadow = true;
+            scene.add(schoolYard);
+
+            // ทิวเขา Low-Poly รอบขอบฟ้าไกลๆ
+            const hillPositions = [
+                [-145, -155, 40, 26], [140, -165, 46, 30], [165, 95, 42, 24],
+                [-160, 115, 46, 28], [20, 180, 52, 26], [-30, -185, 50, 28],
+                [-95, -180, 36, 22], [80, -175, 38, 24], [-175, -30, 44, 26],
+                [180, -45, 46, 27], [-115, 170, 40, 23], [115, 160, 44, 25],
+                [0, -200, 55, 32], [190, 25, 40, 22]
+            ];
+            hillPositions.forEach((h, i) => {
+                const hill = new THREE.Mesh(
+                    new THREE.ConeGeometry(h[2], h[3], 7),
+                    createMaterial(i % 2 === 0 ? 0x365314 : 0x1a2e05, 0.9)
+                );
+                hill.position.set(h[0], h[3] / 2 - 0.5, h[1]);
+                scene.add(hill);
+            });
+
+            // ก้อนเมฆ 3D ลอยประดับท้องฟ้า
+            createLowPolyCloud(-45, 50, -40, 1.3);
+            createLowPolyCloud(20, 56, -55, 1.5);
+            createLowPolyCloud(65, 48, 15, 1.2);
+            createLowPolyCloud(-60, 52, 35, 1.4);
+            createLowPolyCloud(5, 60, 60, 1.6);
+            createLowPolyCloud(-25, 47, 5, 1.1);
+
+            // รั้วกั้นโรงเรียนสีส้มเข้ม: ขยับกำแพงฝั่งตะวันตกเข้ามาที่ X = -49.2 เพื่อลดพื้นที่ติดกับถังขยะ (เส้นสีส้มภาพที่ 3)
+            const WEST_WALL_X = -49.2;
+            const EAST_WALL_X = 61.0;
+            const SOUTH_WALL_Z = 58.0;
+            const NORTH_WALL_Z = -58.0;
+
+            const fenceMat = createMaterial(0xc2410c, 0.7);
+            const createFenceWall = (w, d, x, z) => {
+                const f = new THREE.Mesh(new THREE.BoxGeometry(w, 1.2, d), fenceMat);
+                f.position.set(x, 0.6, z);
+                f.castShadow = true;
+                f.receiveShadow = true;
+                scene.add(f);
+            };
+            // รั้วด้านใต้เชื่อมจาก WEST_WALL_X (-49.2) ถึง EAST_WALL_X (61)
+            const southSpan = EAST_WALL_X - WEST_WALL_X;
+            createFenceWall(southSpan, 0.4, (WEST_WALL_X + EAST_WALL_X) / 2, SOUTH_WALL_Z);
+            // รั้วด้านซ้าย (ตะวันตก) ขยับเข้ามาชิดติดกับถังขยะ
+            createFenceWall(0.4, 116, WEST_WALL_X, 0);
+            // รั้วด้านขวา (ตะวันออก)
+            createFenceWall(0.4, 116, EAST_WALL_X, 0);
+
+            // รั้วด้านหน้าทิศเหนือ เริ่มจาก WEST_WALL_X (-49.2) ถึงเสาประตูหลักซ้าย (-28.5)
+            const northLeftSpan = -28.5 - WEST_WALL_X;
+            createFenceWall(northLeftSpan, 0.4, (WEST_WALL_X - 28.5) / 2, NORTH_WALL_Z);
+            createFenceWall(41.0, 0.4, 1.0, NORTH_WALL_Z);    // รั้วหน้าระหว่างเสาประตูหลักขวาถึงประตูรอง
+            createFenceWall(32.5, 0.4, 44.75, NORTH_WALL_Z);  // รั้วหน้าฝั่งขวาสุด
+
+            // 2. ถนนใหญ่ด้านหน้า (ทิศเหนือ) และถนนภายในโรงเรียนพร้อมเส้นแถบขาว
+            const roadMat = createMaterial(0x475569, 0.85);
+            const lineMat = createMaterial(0xffffff, 0.5);
+
+            // ถนนใหญ่ด้านหน้าโรงเรียน (Z = -65)
+            const mainHighway = new THREE.Mesh(new THREE.BoxGeometry(440, 0.16, 11), roadMat);
+            mainHighway.position.set(0, 0.04, -65);
+            mainHighway.receiveShadow = true;
+            scene.add(mainHighway);
+
+            for (let x = -210; x <= 210; x += 9) {
+                const dash = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.18, 0.35), lineMat);
+                dash.position.set(x, 0.05, -65);
+                scene.add(dash);
+            }
+
+            // ถนนเมนฝั่งเหนือ (Z = -38) สิ้นสุดหน้าจุดถังขยะ (X = -45.5 ถึง 36)
+            const northRoad = new THREE.Mesh(new THREE.BoxGeometry(81.5, 0.15, 5.5), roadMat);
+            northRoad.position.set(-4.75, 0.04, -38);
+            northRoad.receiveShadow = true;
+            scene.add(northRoad);
+            for (let x = -42; x <= 32; x += 6) {
+                const dash = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.17, 0.28), lineMat);
+                dash.position.set(x, 0.05, -38);
+                scene.add(dash);
+            }
+
+            // ถนนฝั่งตะวันตก (ผ่านหน้าตึกมัธยม X = -28)
+            const westRoad = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.15, 78), roadMat);
+            westRoad.position.set(-28, 0.04, 1);
+            westRoad.receiveShadow = true;
+            scene.add(westRoad);
+            for (let z = -34; z <= 36; z += 6) {
+                const dash = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.17, 3.0), lineMat);
+                dash.position.set(-28, 0.05, z);
+                scene.add(dash);
+            }
+
+            // ถนนฝั่งตะวันออก (X = 31)
+            const eastRoad = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.15, 52), roadMat);
+            eastRoad.position.set(31, 0.04, -12);
+            eastRoad.receiveShadow = true;
+            scene.add(eastRoad);
+            for (let z = -35; z <= 12; z += 6) {
+                const dash = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.17, 3.0), lineMat);
+                dash.position.set(31, 0.05, z);
+                scene.add(dash);
+            }
+
+            // 2.1 ถนนหน้าตึกภัทรโกสุม & ตึกพิมลบุษบา เลี้ยวโค้งตัดเชื่อมต่อกับถนนฝั่งตะวันตก (ตามเส้นสีดำภาพที่ 2)
+            const frontSouthRoadCurve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(-28.0, 0.04, 34.5),  // ตัดเชื่อมต่อกับถนนฝั่งตะวันตก (หน้าโรงน้ำ / ตึก ICT)
+                new THREE.Vector3(-19.5, 0.04, 33.0),  // เลี้ยวโค้งผ่านช่องระหว่างสนามเด็กเล่นกับตึกภัทรโกสุม
+                new THREE.Vector3(-14.5, 0.04, 24.5),  // โค้งขึ้นเลียบหน้าตึกภัทรโกสุม
+                new THREE.Vector3(-1.5, 0.04, 24.5),   // แนวถนนหน้าตึกภัทรโกสุม (ใต้หลังคาชั้น 1 สีดำ)
+                new THREE.Vector3(14.0, 0.04, 20.5),   // เชื่อมผ่านหน้าทางเชื่อมกลาง
+                new THREE.Vector3(28.5, 0.04, 16.5),   // แนวถนนหน้าตึกพิมลบุษบา
+                new THREE.Vector3(34.5, 0.04, 15.0)    // บรรจบถนนฝั่งตะวันออก
+            ]);
+
+            const roadSegments = 58;
+            const roadWidth = 4.6;
+            const roadPts = frontSouthRoadCurve.getSpacedPoints(roadSegments);
+            for (let i = 0; i < roadPts.length - 1; i++) {
+                const p1 = roadPts[i];
+                const p2 = roadPts[i + 1];
+                const segLen = p1.distanceTo(p2) + 0.18;
+                const segMesh = new THREE.Mesh(
+                    new THREE.BoxGeometry(segLen, 0.15, roadWidth),
+                    roadMat
+                );
+                segMesh.position.set((p1.x + p2.x) / 2, 0.04, (p1.z + p2.z) / 2);
+                const angle = Math.atan2(p2.z - p1.z, p2.x - p1.x);
+                segMesh.rotation.y = -angle;
+                segMesh.receiveShadow = true;
+                scene.add(segMesh);
+
+                if (i % 2 === 0) {
+                    const centerDash = new THREE.Mesh(
+                        new THREE.BoxGeometry(segLen * 0.65, 0.17, 0.24),
+                        lineMat
+                    );
+                    centerDash.position.set((p1.x + p2.x) / 2, 0.05, (p1.z + p2.z) / 2);
+                    centerDash.rotation.y = -angle;
+                    scene.add(centerDash);
+                }
+            }
+
+            // ทางม้าลายแถบขาวบนถนนหน้าทางเข้า
+            for (let s = -2; s <= 2; s++) {
+                const zebra = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.18, 3.6), lineMat);
+                zebra.position.set(-24 + s * 0.95, 0.05, -50);
+                scene.add(zebra);
+            }
+
+            // 3. ประตูทางเข้า ป้ายโรงเรียน ประตูเหล็กทุกประตู และบ้านเล็กข้างตึกปทุมบงกช
+            const gateGroup = new THREE.Group();
+            const entryRoad = new THREE.Mesh(new THREE.BoxGeometry(7, 0.16, 22), roadMat);
+            entryRoad.position.set(0, 0.04, -9);
+            gateGroup.add(entryRoad);
+
+            // เสาประตูทางเข้าหลัก (สีเหลืองทอง)
+            const mainPillarMat = createMaterial(0xeab308, 0.55);
+            const pLeft = new THREE.Mesh(new THREE.BoxGeometry(1.4, 4.4, 1.4), mainPillarMat);
+            pLeft.position.set(-4.2, 2.2, -16);
+            pLeft.castShadow = true;
+            gateGroup.add(pLeft);
+
+            const pRight = new THREE.Mesh(new THREE.BoxGeometry(1.4, 4.4, 1.4), mainPillarMat);
+            pRight.position.set(4.2, 2.2, -16);
+            pRight.castShadow = true;
+            gateGroup.add(pRight);
+
+            // ประตูเหล็กบานคู่ที่ซุ้มประตูทางเข้าหลัก
+            const mainIronGate = createIronGate(7.0, 2.6, true);
+            mainIronGate.position.set(0, 0, -16);
+            gateGroup.add(mainIronGate);
+
+            // บ้านเล็ก (ป้อมยาม) ข้างตึกปทุมบงกช
+            const smallHouse = createSchoolBuilding({
+                width: 3.6, height: 2.8, depth: 3.2,
+                wallColor: 0xfef9c3, trimColor: 0xfde047, roofColor: 0xf87171, roofHeight: 1.3, floors: 1
+            });
+            smallHouse.position.set(6.5, 0, -12.5);
+            gateGroup.add(smallHouse);
+
+            // ป้ายชื่อโรงเรียน "โรงเรียนวัดศรีสุนทร(มิตรภาพ 15)"
+            const schoolNameSign = createSchoolNameSign('โรงเรียนวัดศรีสุนทร(มิตรภาพ 15)');
+            schoolNameSign.position.set(10.5, 0, -16.2);
+            gateGroup.add(schoolNameSign);
+
+            gateGroup.position.set(-24, 0, -42);
+            scene.add(gateGroup);
+            buildingMeshes['entrance'] = gateGroup;
+
+            // 3.1 ลานจอดรถหน้าโรงเรียน หลังคาสีเหลืองส้ม (ในกรอบสีแดงภาพที่ 3)
+            const frontParking = createFrontParkingShelter(15.5, 6.8);
+            frontParking.position.set(-37.8, 0, -48.2);
+            scene.add(frontParking);
+            buildingMeshes['front_parking'] = frontParking;
+
+            // ทางเชื่อมเล็กๆ จากถนนเมนฝั่งเหนือเข้าลานจอดรถหน้าโรงเรียน
+            const parkingApron = new THREE.Mesh(
+                new THREE.BoxGeometry(15.8, 0.14, 4.2),
+                roadMat
+            );
+            parkingApron.position.set(-37.8, 0.04, -42.5);
+            parkingApron.receiveShadow = true;
+            scene.add(parkingApron);
+
+            // 3.2 จุดตั้งถังขยะคัดแยกประเภท ริมกำแพงฝั่งตะวันตกสุดถนนด้านหน้า (วงสีเขียวภาพที่ 3)
+            const trashStation = createTrashBinStation();
+            trashStation.position.set(-47.4, 0, -38.5);
+            scene.add(trashStation);
+            buildingMeshes['trash_station'] = trashStation;
+
+            // ประตูทางเข้าฝั่งขวา (ประตูรองด้านหน้าทิศเหนือ X = 25, Z = -58)
+            const sideGateGroup = new THREE.Group();
+            const sidePillarLeft = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3.6, 1.2), mainPillarMat);
+            sidePillarLeft.position.set(-3.2, 1.8, 0);
+            sidePillarLeft.castShadow = true;
+            sideGateGroup.add(sidePillarLeft);
+
+            const sidePillarRight = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3.6, 1.2), mainPillarMat);
+            sidePillarRight.position.set(3.2, 1.8, 0);
+            sidePillarRight.castShadow = true;
+            sideGateGroup.add(sidePillarRight);
+
+            const sideIronGate = createIronGate(5.2, 2.4, false);
+            sideIronGate.position.set(0, 0, 0);
+            sideGateGroup.add(sideIronGate);
+
+            const sideGatePath = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.15, 13), roadMat);
+            sideGatePath.position.set(0, 0.04, -1.5);
+            sideGateGroup.add(sideGatePath);
+
+            sideGateGroup.position.set(25, 0, -58);
+            scene.add(sideGateGroup);
+
+            // 4. ตึกปทุมบงกช -> (ฟ้าน้ำเงิน)
+            const patum = createSchoolBuilding({
+                width: 26, height: 5.5, depth: 7.5,
+                wallColor: 0x38bdf8, trimColor: 0x0284c7, roofColor: 0x1e3a8a, roofHeight: 2.5, floors: 2,
+                rotationY: -0.05
+            });
+            patum.position.set(-1.5, 0, -49);
+            scene.add(patum);
+            buildingMeshes['patum'] = patum;
+
+            // 5. ตึกมัธยม -> (ส้มน้ำตาล) + หลังคาเล็กชั้น 1 สีส้ม ยื่นออกมาหน้าถนน 2 เมตร
+            const mathayom = createSchoolBuilding({
+                width: 28, height: 6.2, depth: 8.2,
+                wallColor: 0xfb923c, trimColor: 0xea580c, roofColor: 0x78350f, roofHeight: 2.3, floors: 2,
+                rotationY: Math.PI / 2 - 0.04,
+                canopy: {
+                    color: 0xf97316,
+                    postColor: 0xc2410c,
+                    overhang: 2.0,
+                    length: 26.5,
+                    side: 'front'
+                }
+            });
+            mathayom.position.set(-36.5, 0, -16);
+            scene.add(mathayom);
+            buildingMeshes['mathayom'] = mathayom;
+
+            // 6. ตึก ICT -> (ขาวดำ)
+            const ict = createSchoolBuilding({
+                width: 15, height: 6.2, depth: 12.5,
+                wallColor: 0xffffff, trimColor: 0xe2e8f0, roofColor: 0x111827, roofType: 'hip', roofHeight: 3.2, floors: 2,
+                rotationY: Math.PI / 2 - 0.04
+            });
+            ict.position.set(-36, 0, 6);
+            scene.add(ict);
+            buildingMeshes['ict'] = ict;
+
+            // 7. โรงน้ำ (จุดบริการน้ำดื่ม)
+            const waterStation = createSchoolBuilding({
+                width: 9.5, height: 3.6, depth: 5.8,
+                wallColor: 0xe0f2fe, trimColor: 0x38bdf8, roofColor: 0x7e22ce, roofHeight: 1.6, floors: 1,
+                rotationY: Math.PI / 2 - 0.04
+            });
+            waterStation.position.set(-34, 0, 23);
+            scene.add(waterStation);
+            buildingMeshes['water_station'] = waterStation;
+
+            // 8. ห้องน้ำ 3 จุด (ขยับห้องน้ำหลังตึกมัธยมมาที่ X = -44.2 เพื่อไม่ให้ทับกับกำแพง X = -49.2)
+            const toiletBehindMathayom = createSchoolBuilding({
+                width: 8.5, height: 3.2, depth: 4.5,
+                wallColor: 0xf8fafc, roofColor: 0x475569, roofHeight: 1.4, floors: 1,
+                rotationY: Math.PI / 2 - 0.04
+            });
+            toiletBehindMathayom.position.set(-44.2, 0, -15);
+            scene.add(toiletBehindMathayom);
+            buildingMeshes['toilet_1'] = toiletBehindMathayom;
+
+            const toiletRightPatum = createSchoolBuilding({
+                width: 8.5, height: 3.2, depth: 5.2,
+                wallColor: 0xf8fafc, roofColor: 0x475569, roofHeight: 1.4, floors: 1,
+                rotationY: -0.05
+            });
+            toiletRightPatum.position.set(16, 0, -49);
+            scene.add(toiletRightPatum);
+            buildingMeshes['toilet_2'] = toiletRightPatum;
+
+            const toiletBehindMukda = createSchoolBuilding({
+                width: 8.5, height: 3.2, depth: 4.5,
+                wallColor: 0xf8fafc, roofColor: 0x475569, roofHeight: 1.4, floors: 1,
+                rotationY: Math.PI / 2 + 0.12
+            });
+            toiletBehindMukda.position.set(52, 0, -6);
+            scene.add(toiletBehindMukda);
+            buildingMeshes['toilet_3'] = toiletBehindMukda;
+
+            // 9. ตึกรสสุคนธ์ -> (ชมพูดำ)
+            const rossukhon = createSchoolBuilding({
+                width: 16, height: 5.5, depth: 7.5,
+                wallColor: 0xf472b6, trimColor: 0xdb2777, roofColor: 0x111827, roofHeight: 2.3, floors: 2,
+                rotationY: Math.PI / 2 + 0.12
+            });
+            rossukhon.position.set(37, 0, -34);
+            scene.add(rossukhon);
+            buildingMeshes['rossukhon'] = rossukhon;
+
+            // 10. บ้านพักครู 2 หลัง (สีดำ)
+            const teacherHouseGroup = new THREE.Group();
+            const house1 = createSchoolBuilding({
+                width: 6.2, height: 3.4, depth: 5.2,
+                wallColor: 0x334155, trimColor: 0x1e293b, roofColor: 0x090d16, roofType: 'hip', roofHeight: 1.8, floors: 1,
+                rotationY: 0.12
+            });
+            house1.position.set(0, 0, -4.5);
+            teacherHouseGroup.add(house1);
+
+            const house2 = createSchoolBuilding({
+                width: 6.2, height: 3.4, depth: 5.2,
+                wallColor: 0x334155, trimColor: 0x1e293b, roofColor: 0x090d16, roofType: 'hip', roofHeight: 1.8, floors: 1,
+                rotationY: 0.12
+            });
+            house2.position.set(0.8, 0, 3.8);
+            teacherHouseGroup.add(house2);
+
+            teacherHouseGroup.position.set(50, 0, -34);
+            scene.add(teacherHouseGroup);
+            buildingMeshes['teacher_houses'] = teacherHouseGroup;
+
+            // 11. ตึกมุกดาวดี -> (ชมพูอ่อน เทา)
+            const mukdawadee = createSchoolBuilding({
+                width: 26, height: 6.2, depth: 8.2,
+                wallColor: 0xfbcfe8, trimColor: 0xf9a8d4, roofColor: 0x6b7280, roofHeight: 2.3, floors: 2,
+                rotationY: Math.PI / 2 + 0.12
+            });
+            mukdawadee.position.set(42, 0, -7);
+            scene.add(mukdawadee);
+            buildingMeshes['mukdawadee'] = mukdawadee;
+
+            // 12. ตึกพิมลบุษบา -> (เขียว เทา)
+            const pimonbutsaba = createSchoolBuilding({
+                width: 26, height: 6.0, depth: 7.6,
+                wallColor: 0x4ade80, trimColor: 0x22c55e, roofColor: 0x6b7280, roofHeight: 2.2, floors: 2,
+                rotationY: 0.25
+            });
+            pimonbutsaba.position.set(29, 0, 23);
+            scene.add(pimonbutsaba);
+            buildingMeshes['pimonbutsaba'] = pimonbutsaba;
+
+            // 13. ตึกภัทรโกสุม -> (เขียวเข้ม ดำ) + หลังคาเล็กชั้น 1 สีดำฝั่งถนน
+            const pattarakosum = createSchoolBuilding({
+                width: 26, height: 6.0, depth: 7.6,
+                wallColor: 0x15803d, trimColor: 0x166534, roofColor: 0x111827, roofHeight: 2.2, floors: 2,
+                rotationY: 0.25,
+                canopy: {
+                    color: 0x111827,
+                    postColor: 0x1e293b,
+                    overhang: 2.0,
+                    length: 24.5,
+                    side: 'back'
+                }
+            });
+            pattarakosum.position.set(-1, 0, 31);
+            scene.add(pattarakosum);
+            buildingMeshes['pattarakosum'] = pattarakosum;
+
+            // 13.1 เพิ่มหลังคาตรงกลางสีดำ ระหว่างตึกภัทรโกสุมกับตึกพิมลบุษบา (ตามวงสีเขียวในภาพที่ 1)
+            const centerBlackRoofLink = createCoveredWalkwayBetweenBuildings(
+                { x: 11.4, z: 27.8 }, // ขอบขวาของตึกภัทรโกสุม
+                { x: 16.6, z: 26.2 }, // ขอบซ้ายของตึกพิมลบุษบา
+                4.4,
+                0x111827 // หลังคาสีดำ
+            );
+            scene.add(centerBlackRoofLink);
+
+            // 14. โรงอาหาร -> (เขียวอ่อน เทา)
+            const canteen = createSchoolBuilding({
+                width: 26, height: 5.2, depth: 10.5,
+                wallColor: 0xbef264, trimColor: 0xa3e635, roofColor: 0x6b7280, roofHeight: 2.4, floors: 1,
+                rotationY: 0.25
+            });
+            canteen.position.set(12, 0, 45);
+            scene.add(canteen);
+            buildingMeshes['canteen'] = canteen;
+
+            // 15. สวนเศรษฐกิจพอเพียง
+            const gardenGroup = new THREE.Group();
+            const pavilion = createSchoolBuilding({
+                width: 6.2, height: 3.5, depth: 5.2,
+                wallColor: 0xf97316, trimColor: 0xea580c, roofColor: 0xfacc15, roofType: 'hip', roofHeight: 2.2, floors: 1,
+                rotationY: 0
+            });
+            pavilion.position.set(0, 0, -4.2);
+            gardenGroup.add(pavilion);
+
+            const soilMat = createMaterial(0x713f12, 0.95);
+            const cropBedMat = createMaterial(0x4d7c0f, 0.85);
+            const veggieLeafMat1 = createMaterial(0x22c55e, 0.75);
+            const veggieLeafMat2 = createMaterial(0x15803d, 0.75);
+
+            for (let i = 0; i < 3; i++) {
+                const plotX = (i - 1) * 3.1;
+                const plotZ = 3.6;
+
+                const plot = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.28, 7.6), soilMat);
+                plot.position.set(plotX, 0.14, plotZ);
+                plot.receiveShadow = true;
+                plot.castShadow = true;
+                gardenGroup.add(plot);
+
+                const crop = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.16, 7.0), cropBedMat);
+                crop.position.set(plotX, 0.30, plotZ);
+                gardenGroup.add(crop);
+
+                for (let row = 0; row < 7; row++) {
+                    const vz = plotZ - 2.85 + row * 0.95;
+                    [-0.45, 0.45].forEach((vxOffset, colIdx) => {
+                        const veggie = new THREE.Mesh(
+                            new THREE.DodecahedronGeometry(0.28, 0),
+                            (row + colIdx + i) % 2 === 0 ? veggieLeafMat1 : veggieLeafMat2
+                        );
+                        veggie.scale.set(1.1, 0.75, 1.1);
+                        veggie.position.set(plotX + vxOffset, 0.48, vz);
+                        veggie.castShadow = true;
+                        gardenGroup.add(veggie);
+                    });
+                }
+            }
+            gardenGroup.rotation.y = 0.2;
+            gardenGroup.position.set(45, 0, 36);
+            scene.add(gardenGroup);
+            buildingMeshes['sufficiency_garden'] = gardenGroup;
+
+            // 15.1 สนามเด็กเล่น
+            const playgroundGroup = new THREE.Group();
+
+            const pgFloor = new THREE.Mesh(
+                new THREE.BoxGeometry(14.5, 0.18, 12.5),
+                createMaterial(0xffffff, 0.75)
+            );
+            pgFloor.position.set(0, 0.06, 0);
+            pgFloor.receiveShadow = true;
+            playgroundGroup.add(pgFloor);
+
+            const pgBorder = new THREE.Mesh(
+                new THREE.BoxGeometry(15.2, 0.14, 13.2),
+                createMaterial(0x18181b, 0.8)
+            );
+            pgBorder.position.set(0, 0.03, 0);
+            pgBorder.receiveShadow = true;
+            playgroundGroup.add(pgBorder);
+
+            const pgRedMat = createMaterial(0xef4444, 0.55);
+            const pgBlueMat = createMaterial(0x0ea5e9, 0.55);
+            const pgGreenMat = createMaterial(0x22c55e, 0.55);
+            const pgYellowMat = createMaterial(0xfacc15, 0.55);
+            const pgBlackMat = createMaterial(0x18181b, 0.5);
+
+            // สไลเดอร์
+            const slideGroup = new THREE.Group();
+            const slideTower = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.4, 1.6), pgRedMat);
+            slideTower.position.set(0, 1.2, 0);
+            slideTower.castShadow = true;
+            slideGroup.add(slideTower);
+
+            const slideRoof = new THREE.Mesh(new THREE.ConeGeometry(1.4, 1.1, 4), pgYellowMat);
+            slideRoof.rotation.y = Math.PI / 4;
+            slideRoof.position.set(0, 2.95, 0);
+            slideRoof.castShadow = true;
+            slideGroup.add(slideRoof);
+
+            const slideChute = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.16, 3.2), pgBlueMat);
+            slideChute.position.set(0, 1.15, 1.9);
+            slideChute.rotation.x = 0.55;
+            slideChute.castShadow = true;
+            slideGroup.add(slideChute);
+
+            const slideLadder = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.3, 0.2), pgBlackMat);
+            slideLadder.position.set(0, 1.15, -1.0);
+            slideLadder.rotation.x = -0.25;
+            slideGroup.add(slideLadder);
+
+            slideGroup.position.set(-4.2, 0.15, -2.8);
+            playgroundGroup.add(slideGroup);
+
+            // ม้าหมุน
+            const merryGroup = new THREE.Group();
+            const merryBase = new THREE.Mesh(new THREE.CylinderGeometry(1.85, 1.95, 0.22, 12), pgBlueMat);
+            merryBase.position.y = 0.25;
+            merryBase.castShadow = true;
+            merryGroup.add(merryBase);
+
+            const merryCenterPole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.45, 8), pgBlackMat);
+            merryCenterPole.position.y = 0.9;
+            merryGroup.add(merryCenterPole);
+
+            const handleMats = [pgRedMat, pgYellowMat, pgGreenMat, pgBlackMat];
+            for (let a = 0; a < 4; a++) {
+                const angle = (a * Math.PI) / 2;
+                const handle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.0, 1.4), handleMats[a]);
+                handle.position.set(Math.cos(angle) * 0.78, 0.85, Math.sin(angle) * 0.78);
+                handle.rotation.y = -angle;
+                merryGroup.add(handle);
+            }
+            merryGroup.position.set(3.2, 0.15, -2.5);
+            playgroundGroup.add(merryGroup);
+
+            // ไม้กระดก 2 ชุด
+            const seesawPlankMats = [pgGreenMat, pgYellowMat];
+            const seesawBaseMats = [pgBlackMat, pgRedMat];
+            for (let s = 0; s < 2; s++) {
+                const seesawGroup = new THREE.Group();
+                const fulcrum = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.75, 4), seesawBaseMats[s]);
+                fulcrum.position.y = 0.38;
+                fulcrum.castShadow = true;
+                seesawGroup.add(fulcrum);
+
+                const plank = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.15, 0.48), seesawPlankMats[s]);
+                plank.position.y = 0.75;
+                plank.rotation.z = s === 0 ? 0.22 : -0.22;
+                plank.castShadow = true;
+                seesawGroup.add(plank);
+
+                seesawGroup.position.set(-3.2, 0.15, 2.2 + s * 1.8);
+                playgroundGroup.add(seesawGroup);
+            }
+
+            // บันไดปีนป่ายโค้ง
+            const climbGroup = new THREE.Group();
+            const archRadius = 1.6;
+            const rungMats = [pgRedMat, pgBlueMat, pgGreenMat, pgYellowMat, pgBlackMat];
+            for (let r = 0; r <= 8; r++) {
+                const theta = (r / 8) * Math.PI;
+                const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.4, 6), rungMats[r % rungMats.length]);
+                rung.rotation.z = Math.PI / 2;
+                rung.position.set(0, Math.sin(theta) * archRadius + 0.2, Math.cos(theta) * archRadius);
+                rung.castShadow = true;
+                climbGroup.add(rung);
+            }
+            [-0.65, 0.65].forEach((sideX, idx) => {
+                const rail = new THREE.Mesh(new THREE.TorusGeometry(archRadius, 0.09, 6, 14, Math.PI), idx === 0 ? pgYellowMat : pgBlackMat);
+                rail.rotation.y = Math.PI / 2;
+                rail.position.set(sideX, 0.2, 0);
+                climbGroup.add(rail);
+            });
+            climbGroup.position.set(3.4, 0.15, 2.8);
+            playgroundGroup.add(climbGroup);
+
+            playgroundGroup.position.set(-14, 0, 10.5);
+            scene.add(playgroundGroup);
+            buildingMeshes['playground'] = playgroundGroup;
+
+            // ต้นไม้ใหญ่ข้างสนามเด็กเล่น
+            createLowPolyTree(-22.5, 9.5, 1.85, 0);
+            createLowPolyTree(-21.5, 15.5, 1.65, 2);
+            createLowPolyTree(-6.5, 5.5, 1.75, 0);
+
+            // 15.1.2 พื้นนูนปูนต่างระดับสีส้มอ่อน
+            const raisedWalkwayMat = createMaterial(0xfdba74, 0.8);
+            const raisedCurbMat = createMaterial(0xea580c, 0.85);
+            const walkwayGroup = new THREE.Group();
+
+            const walkwayCurve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(25.0, 0, -23.0),
+                new THREE.Vector3(25.0, 0, -12.0),
+                new THREE.Vector3(25.0, 0, -1.5),
+                new THREE.Vector3(22.5, 0, 5.5),
+                new THREE.Vector3(12.0, 0, 7.2),
+                new THREE.Vector3(1.0, 0, 8.0),
+                new THREE.Vector3(-4.8, 0, 9.5)
+            ]);
+
+            const walkwayPts = walkwayCurve.getSpacedPoints(36);
+            walkwayPts.forEach((pt) => {
+                const curb = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.35, 0.22, 14), raisedCurbMat);
+                curb.position.set(pt.x, 0.11, pt.z);
+                curb.receiveShadow = true;
+                curb.castShadow = true;
+                walkwayGroup.add(curb);
+
+                const deck = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.05, 0.28, 14), raisedWalkwayMat);
+                deck.position.set(pt.x, 0.22, pt.z);
+                deck.receiveShadow = true;
+                deck.castShadow = true;
+                walkwayGroup.add(deck);
+            });
+
+            const pavilionDeck = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.34, 6.0), raisedWalkwayMat);
+            pavilionDeck.position.set(-4.8, 0.17, 9.5);
+            pavilionDeck.receiveShadow = true;
+            pavilionDeck.castShadow = true;
+            walkwayGroup.add(pavilionDeck);
+
+            scene.add(walkwayGroup);
+
+            // 15.1.3 ศาลาพักผ่อนข้างสนามเด็กเล่น (สีส้ม หลังคาสีดำ เปิดโล่งไม่มีกำแพง)
+            const salaGroup = new THREE.Group();
+            const salaOrangeMat = createMaterial(0xf97316, 0.65);
+
+            const salaFloor = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.25, 4.6), createMaterial(0xfed7aa, 0.8));
+            salaFloor.position.y = 0.42;
+            salaFloor.receiveShadow = true;
+            salaGroup.add(salaFloor);
+
+            const postCoords = [
+                [-2.2, -1.9], [2.2, -1.9],
+                [-2.2, 1.9],  [2.2, 1.9]
+            ];
+            postCoords.forEach(pc => {
+                const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.0, 0.32), salaOrangeMat);
+                post.position.set(pc[0], 1.95, pc[1]);
+                post.castShadow = true;
+                salaGroup.add(post);
+            });
+
+            [-1.7, 1.7].forEach(bz => {
+                const bench = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.42, 0.55), salaOrangeMat);
+                bench.position.set(0, 0.72, bz);
+                bench.castShadow = true;
+                salaGroup.add(bench);
+            });
+
+            const roofBeam = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.32, 4.8), salaOrangeMat);
+            roofBeam.position.y = 3.45;
+            roofBeam.castShadow = true;
+            salaGroup.add(roofBeam);
+
+            const salaRoof = createPitchedRoof(5.8, 1.9, 5.2, 0x111827, 'hip');
+            salaRoof.position.y = 3.6;
+            salaGroup.add(salaRoof);
+
+            salaGroup.position.set(-4.8, 0, 9.5);
+            scene.add(salaGroup);
+            buildingMeshes['playground_pavilion'] = salaGroup;
+
+            // 15.1.5 ที่นั่งวงกลม 3 ชุด (สีแดง ฟ้า เขียว)
+            const restTablesGroup = new THREE.Group();
+            const tableSetSpecs = [
+                { color: 0xef4444, zOffset: -7.5 },
+                { color: 0x0ea5e9, zOffset: 0.0 },
+                { color: 0x22c55e, zOffset: 7.5 }
+            ];
+
+            tableSetSpecs.forEach(spec => {
+                const setGroup = new THREE.Group();
+                const setMat = createMaterial(spec.color, 0.55);
+                const legMatTable = createMaterial(0x1e293b, 0.6);
+
+                const tableTop = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.14, 16), setMat);
+                tableTop.position.y = 0.92;
+                tableTop.castShadow = true;
+                tableTop.receiveShadow = true;
+                setGroup.add(tableTop);
+
+                const tablePedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.45, 0.92, 8), legMatTable);
+                tablePedestal.position.y = 0.46;
+                tablePedestal.castShadow = true;
+                setGroup.add(tablePedestal);
+
+                const stoolCount = 6;
+                for (let c = 0; c < stoolCount; c++) {
+                    const angle = (c / stoolCount) * Math.PI * 2;
+                    const dist = 1.65;
+                    const sx = Math.cos(angle) * dist;
+                    const sz = Math.sin(angle) * dist;
+
+                    const stoolTop = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.12, 12), setMat);
+                    stoolTop.position.set(sx, 0.54, sz);
+                    stoolTop.castShadow = true;
+                    setGroup.add(stoolTop);
+
+                    const stoolBase = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.54, 8), legMatTable);
+                    stoolBase.position.set(sx, 0.27, sz);
+                    setGroup.add(stoolBase);
+                }
+
+                setGroup.position.set(0, 0.35, spec.zOffset);
+                restTablesGroup.add(setGroup);
+            });
+
+            restTablesGroup.position.set(25.0, 0, -12);
+            scene.add(restTablesGroup);
+            buildingMeshes['rest_tables'] = restTablesGroup;
+
+            // 15.2 บ่อปลา 3 บ่อ
+            const pondsGroup = new THREE.Group();
+            const pondRimMat = createMaterial(0x94a3b8, 0.85);
+            const pondWaterMat = new THREE.MeshStandardMaterial({
+                color: 0x0284c7,
+                roughness: 0.15,
+                metalness: 0.25,
+                flatShading: true
+            });
+            const fishColors = [0xf97316, 0xef4444, 0xfacc15];
+
+            for (let p = 0; p < 3; p++) {
+                const singlePond = new THREE.Group();
+                const rim = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.52, 2.9), pondRimMat);
+                rim.position.y = 0.26;
+                rim.castShadow = true;
+                rim.receiveShadow = true;
+                singlePond.add(rim);
+
+                const water = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.56, 2.35), pondWaterMat);
+                water.position.y = 0.27;
+                singlePond.add(water);
+
+                for (let f = 0; f < 3; f++) {
+                    const fish = new THREE.Mesh(
+                        new THREE.ConeGeometry(0.15, 0.46, 5),
+                        createMaterial(fishColors[(p + f) % fishColors.length], 0.4)
+                    );
+                    fish.rotation.z = Math.PI / 2;
+                    fish.rotation.y = f * 1.4;
+                    fish.position.set(-0.7 + f * 0.7, 0.56, (f % 2 === 0 ? 0.38 : -0.38));
+                    singlePond.add(fish);
+                }
+
+                singlePond.position.set((p - 1) * 4.8, 0, (p - 1) * 1.15);
+                singlePond.rotation.y = 0.25;
+                pondsGroup.add(singlePond);
+            }
+            pondsGroup.position.set(30.5, 0, 33.5);
+            scene.add(pondsGroup);
+            buildingMeshes['fish_ponds'] = pondsGroup;
+
+            // 16. สนามกีฬา (สนามฟุตซอลสีเขียวขอบแดง + โดมขาวมีขาตั้ง + ลานปูนอเนกประสงค์ + เสาธง)
+            const sportsGroup = new THREE.Group();
+
+            const trackMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(21, 0.14, 24),
+                createMaterial(0x991b1b, 0.85)
+            );
+            trackMesh.position.set(-9, 0.05, -14);
+            trackMesh.receiveShadow = true;
+            sportsGroup.add(trackMesh);
+
+            const pitchMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(15, 0.16, 19),
+                createMaterial(0x166534, 0.8)
+            );
+            pitchMesh.position.set(-9, 0.06, -14);
+            pitchMesh.receiveShadow = true;
+            sportsGroup.add(pitchMesh);
+
+            const centerCircle = new THREE.Mesh(
+                new THREE.RingGeometry(2.0, 2.3, 24),
+                new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
+            );
+            centerCircle.rotation.x = -Math.PI / 2;
+            centerCircle.position.set(-9, 0.15, -14);
+            sportsGroup.add(centerCircle);
+
+            const midLine = new THREE.Mesh(new THREE.BoxGeometry(15, 0.17, 0.25), lineMat);
+            midLine.position.set(-9, 0.06, -14);
+            sportsGroup.add(midLine);
+
+            const tentMat = createMaterial(0xf8fafc, 0.65);
+            const legMat = createMaterial(0x334155, 0.5, 0.4);
+            const createTentRow = (count, startX, startZ, stepX, stepZ, rotY) => {
+                for (let i = 0; i < count; i++) {
+                    const tent = new THREE.Group();
+                    const roof = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 2.8, 8, 1, false, 0, Math.PI), tentMat);
+                    roof.rotation.z = Math.PI / 2;
+                    roof.position.y = 2.0;
+                    roof.castShadow = true;
+                    tent.add(roof);
+
+                    const legPositions = [
+                        [-1.25, 1.0, -1.25],
+                        [1.25, 1.0, -1.25],
+                        [-1.25, 1.0, 1.25],
+                        [1.25, 1.0, 1.25]
+                    ];
+                    legPositions.forEach(lp => {
+                        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.0, 6), legMat);
+                        leg.position.set(lp[0], lp[1], lp[2]);
+                        leg.castShadow = true;
+                        tent.add(leg);
+                    });
+
+                    tent.rotation.y = rotY;
+                    tent.position.set(startX + i * stepX, 0, startZ + i * stepZ);
+                    sportsGroup.add(tent);
+                }
+            };
+            createTentRow(6, -18.5, -22, 0, 3.2, Math.PI / 2);
+            createTentRow(4, -14, -26.5, 3.2, 0, 0);
+            createTentRow(4, -14, -1.5, 3.2, 0, 0);
+
+            const concretePlaza = new THREE.Mesh(
+                new THREE.BoxGeometry(18, 0.14, 25),
+                createMaterial(0x94a3b8, 0.9)
+            );
+            concretePlaza.position.set(14, 0.05, -13.5);
+            concretePlaza.receiveShadow = true;
+            sportsGroup.add(concretePlaza);
+
+            // เสาธงชาติไทยด้านทิศเหนือของสนามกีฬา
+            const flagBase = new THREE.Mesh(
+                new THREE.CylinderGeometry(1.1, 1.3, 0.4, 8),
+                createMaterial(0xf8fafc, 0.7)
+            );
+            flagBase.position.set(-8, 0.2, -31);
+            flagBase.receiveShadow = true;
+            sportsGroup.add(flagBase);
+
+            const flagPole = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.11, 0.18, 12.5, 8),
+                createMaterial(0xf8fafc, 0.3, 0.7)
+            );
+            flagPole.position.set(-8, 6.25, -31);
+            flagPole.castShadow = true;
+            sportsGroup.add(flagPole);
+
+            const flagGroup = new THREE.Group();
+            const stripeHeights = [0.28, 0.28, 0.56, 0.28, 0.28];
+            const stripeColors = [0xdc2626, 0xffffff, 0x1e3a8a, 0xffffff, 0xdc2626];
+            let currentY = 0.84;
+            stripeHeights.forEach((h, idx) => {
+                const stripe = new THREE.Mesh(
+                    new THREE.BoxGeometry(2.6, h, 0.08),
+                    createMaterial(stripeColors[idx], 0.55)
+                );
+                stripe.position.set(1.3, currentY - h / 2, 0);
+                stripe.castShadow = true;
+                flagGroup.add(stripe);
+                currentY -= h;
+            });
+            flagGroup.position.set(-8, 11.4, -31);
+            sportsGroup.add(flagGroup);
+
+            scene.add(sportsGroup);
+            buildingMeshes['sports_field'] = sportsGroup;
+
+            // 17. ปลูกต้นไม้ประดับทั่วโรงเรียนและพื้นที่โดยรอบ (ไม่ขวางลานจอดรถและถนนตัดใหม่)
+            const treePositions = [
+                [-15, 4], [-10, 5], [-4, 5], [2, 5], [8, 5], [14, 5], [19, 4],
+                [-45, 24], [-46, 36], [-45, 46], [-40, 52], [-34, 48], [-28, 52],
+                [52, 18], [55, 28], [54, 42], [49, 50], [38, 52], [30, 50],
+                [28, -50], [50, -48],
+                [-45, -28], [-45, 4], [-45, 14],
+                [26, -26], [27, -14], [27, -3],
+                [-17, -31], [2, -31], [10, -31], [19, -31],
+                [-76, -30], [-84, 10], [-78, 45], [78, -25], [86, 20], [74, 55], [-20, 78], [30, 82],
+                [-65, -78], [-35, -85], [5, -82], [45, -84], [88, -75], [-92, -50], [96, 50],
+                [-55, 86], [0, 92], [65, 88], [-98, 25], [100, -10]
+            ];
+            treePositions.forEach((pos, idx) => {
+                const scale = 0.9 + (idx % 3) * 0.25;
+                createLowPolyTree(pos[0], pos[1], scale, idx);
+            });
+
+            // 18. สร้างรถยนต์วิ่งบนถนนใหญ่และถนนภายในโรงเรียน (วิ่งเลี้ยวตัดเชื่อมต่อถึงถนนฝั่งตะวันตก)
+            createLowPolyCar(0xef4444, [
+                new THREE.Vector3(-200, 0, -62.5),
+                new THREE.Vector3(200, 0, -62.5)
+            ], 22, 0.1);
+
+            createLowPolyCar(0x3b82f6, [
+                new THREE.Vector3(-200, 0, -62.5),
+                new THREE.Vector3(200, 0, -62.5)
+            ], 19, 0.6);
+
+            createLowPolyCar(0xf59e0b, [
+                new THREE.Vector3(200, 0, -67.5),
+                new THREE.Vector3(-200, 0, -67.5)
+            ], 24, 0.25);
+
+            createLowPolyCar(0x10b981, [
+                new THREE.Vector3(200, 0, -67.5),
+                new THREE.Vector3(-200, 0, -67.5)
+            ], 20, 0.75);
+
+            // รถวิ่งตามถนนเชื่อมหน้าตึกภัทรโกสุม เลี้ยวโค้งตัดเชื่อมถนนฝั่งตะวันตก (หน้าโรงน้ำ)
+            createLowPolyCar(0xa855f7, [
+                new THREE.Vector3(-28.0, 0, 34.5),
+                new THREE.Vector3(-19.5, 0, 33.0),
+                new THREE.Vector3(-14.5, 0, 24.5),
+                new THREE.Vector3(-1.5, 0, 24.5),
+                new THREE.Vector3(14.0, 0, 20.5),
+                new THREE.Vector3(28.5, 0, 16.5),
+                new THREE.Vector3(14.0, 0, 20.5),
+                new THREE.Vector3(-1.5, 0, 24.5),
+                new THREE.Vector3(-14.5, 0, 24.5),
+                new THREE.Vector3(-19.5, 0, 33.0)
+            ], 6.5, 0.22);
+
+            // 19. สร้างนักเรียนและคุณครูเดินตามทางเดินต่างๆ ในโรงเรียน
+            createWalkingPerson(0xffffff, 0x1e3a8a, [
+                new THREE.Vector3(-19, 0, -34),
+                new THREE.Vector3(19, 0, -34)
+            ], 3.2, 0.1);
+
+            createWalkingPerson(0xffffff, 0x1e3a8a, [
+                new THREE.Vector3(17, 0, -33),
+                new THREE.Vector3(-17, 0, -33)
+            ], 2.9, 0.4);
+
+            createWalkingPerson(0xffffff, 0x111827, [
+                new THREE.Vector3(-26, 0, 32),
+                new THREE.Vector3(-14, 0, 24),
+                new THREE.Vector3(6, 0, 22),
+                new THREE.Vector3(12, 0, 36)
+            ], 3.1, 0.2);
+
+            createWalkingPerson(0xffffff, 0x1e3a8a, [
+                new THREE.Vector3(28, 0, 17),
+                new THREE.Vector3(16, 0, 34)
+            ], 2.7, 0.5);
+
+            createWalkingPerson(0xfef08a, 0x334155, [
+                new THREE.Vector3(48, 0, -32),
+                new THREE.Vector3(33, 0, -30),
+                new THREE.Vector3(34, 0, -6)
+            ], 2.5, 0.3);
+
+            // 20. ติดตั้งไฟถนนตามแนวถนนหลัก
+            const lampPositions = [
+                [-47, -59, false], [-29, -59, true], [0, -59, false], [29, -59, true],
+                [-24, -34, true], [-24, -10, false], [-8, 22, true], [20, 18, true],
+                [27, -28, false], [27, -4, true], [12, 14, true], [38, 28, true]
+            ];
+            lampPositions.forEach(lp => createStreetLamp(lp[0], lp[1], lp[2]));
+        }
+
+        // --- สร้าง UI เมนูด้านซ้าย และป้ายชื่อลอยเหนืออาคาร ---
+        function buildUI() {
+            const listContainer = document.getElementById('building-list');
+            listContainer.innerHTML = '';
+
+            LOCATIONS.forEach(loc => {
+                const btn = document.createElement('button');
+                btn.id = `menu-btn-${loc.id}`;
+                btn.className = 'w-full text-left px-3 py-2.5 rounded-xl hover:bg-blue-50/90 transition-all flex items-center justify-between group border border-transparent hover:border-blue-200/80';
+                btn.innerHTML = `
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-3 h-3 rounded-full shrink-0 shadow-sm" style="background-color: ${loc.badgeColor}"></span>
+                        <span class="text-xs sm:text-sm font-medium text-slate-700 group-hover:text-blue-700 truncate">${loc.name}</span>
+                    </div>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-slate-300 group-hover:text-blue-500 shrink-0 transition-transform group-hover:translate-x-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                    </svg>
+                `;
+                btn.addEventListener('click', () => focusOnLocation(loc.id));
+                listContainer.appendChild(btn);
+
+                const labelDiv = document.createElement('div');
+                labelDiv.className = 'building-label';
+                labelDiv.innerHTML = `
+                    <span class="w-2.5 h-2.5 rounded-full inline-block shrink-0" style="background-color: ${loc.badgeColor}"></span>
+                    <span>${loc.name}</span>
+                `;
+                labelDiv.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    focusOnLocation(loc.id);
+                });
+                labelDiv.addEventListener('touchend', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    focusOnLocation(loc.id);
+                });
+
+                const labelObj = new THREE.CSS2DObject(labelDiv);
+                labelObj.position.set(loc.pos.x, loc.labelHeight, loc.pos.z);
+                scene.add(labelObj);
+                labelElements[loc.id] = labelDiv;
+            });
+        }
+
+        // --- ฟังก์ชันเคลื่อนกล้องเข้าไปโฟกัสยังอาคารที่เลือก ---
+        function focusOnLocation(id) {
+            const loc = LOCATIONS.find(l => l.id === id);
+            if (!loc) return;
+
+            activeLocationId = id;
+
+            Object.keys(labelElements).forEach(key => {
+                labelElements[key].classList.toggle('active', key === id);
+                const menuBtn = document.getElementById(`menu-btn-${key}`);
+                if (menuBtn) {
+                    if (key === id) {
+                        menuBtn.classList.add('bg-blue-600', 'text-white', 'shadow-md');
+                        menuBtn.classList.remove('hover:bg-blue-50/90');
+                        menuBtn.querySelector('span:nth-child(2)').classList.replace('text-slate-700', 'text-white');
+                    } else {
+                        menuBtn.classList.remove('bg-blue-600', 'text-white', 'shadow-md');
+                        menuBtn.classList.add('hover:bg-blue-50/90');
+                        menuBtn.querySelector('span:nth-child(2)').classList.replace('text-white', 'text-slate-700');
+                    }
+                }
+            });
+
+            const infoCard = document.getElementById('info-card');
+            document.getElementById('info-title').textContent = loc.name;
+            document.getElementById('info-desc').textContent = loc.desc;
+            document.getElementById('info-zone').textContent = loc.zone;
+            document.getElementById('info-color-dot').style.backgroundColor = loc.badgeColor;
+
+            infoCard.classList.remove('translate-y-40', 'opacity-0', 'pointer-events-none');
+            infoCard.classList.add('translate-y-0', 'opacity-100', 'pointer-events-auto');
+
+            cameraTween.startPos.copy(camera.position);
+            cameraTween.endPos.set(loc.camOffset.x, loc.camOffset.y, loc.camOffset.z);
+            cameraTween.startTarget.copy(controls.target);
+            cameraTween.endTarget.set(loc.pos.x, 2, loc.pos.z);
+            cameraTween.progress = 0;
+            cameraTween.active = true;
+
+            if (window.innerWidth < 640) {
+                toggleSidebar(false);
+            }
+        }
+
+        function resetToOverview() {
+            hideInfoCard();
+            cameraTween.startPos.copy(camera.position);
+            cameraTween.endPos.copy(OVERVIEW_CAMERA.pos);
+            cameraTween.startTarget.copy(controls.target);
+            cameraTween.endTarget.copy(OVERVIEW_CAMERA.target);
+            cameraTween.progress = 0;
+            cameraTween.active = true;
+        }
+
+        function hideInfoCard() {
+            activeLocationId = null;
+            const infoCard = document.getElementById('info-card');
+            infoCard.classList.add('translate-y-40', 'opacity-0', 'pointer-events-none');
+            infoCard.classList.remove('translate-y-0', 'opacity-100', 'pointer-events-auto');
+
+            Object.keys(labelElements).forEach(key => {
+                labelElements[key].classList.remove('active');
+                const menuBtn = document.getElementById(`menu-btn-${key}`);
+                if (menuBtn) {
+                    menuBtn.classList.remove('bg-blue-600', 'text-white', 'shadow-md');
+                    menuBtn.classList.add('hover:bg-blue-50/90');
+                    const textSpan = menuBtn.querySelector('span:nth-child(2)');
+                    if (textSpan) {
+                        textSpan.classList.replace('text-white', 'text-slate-700');
+                    }
+                }
+            });
+        }
+
+        // --- ระบบปรับเวลา กลางวัน / กลางคืน ---
+        function updateTimeOfDay(hour) {
+            const h = Math.floor(hour) % 24;
+            const m = Math.floor((hour - Math.floor(hour)) * 60);
+            const timeStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} น.`;
+            document.getElementById('time-display').textContent = timeStr;
+            document.getElementById('time-slider').value = hour;
+
+            const sunAngle = ((hour - 6) / 12) * Math.PI;
+            const sunY = Math.sin(sunAngle) * 110;
+            const sunX = Math.cos(sunAngle) * 110;
+            sunLight.position.set(sunX, Math.max(sunY, -40), 45);
+            sunMesh.position.set(sunX * 1.4, sunY * 1.4, -80);
+            sunMesh.visible = sunY > -10;
+
+            const moonY = -sunY;
+            const moonX = -sunX;
+            moonLight.position.set(moonX, Math.max(moonY, 20), -45);
+            moonMesh.position.set(moonX * 1.4, moonY * 1.4, -90);
+            moonMesh.visible = moonY > 0;
+
+            const isNight = (hour < 5.8 || hour >= 18.5);
+            const isGoldenHour = (hour >= 5.5 && hour < 7.5) || (hour >= 16.8 && hour < 18.8);
+
+            let skyColor, fogColor, sunColor, sunIntensity, moonIntensity, ambientIntensity, hemiSky, windowGlow, streetGlow, cloudTint, starOpacity;
+
+            if (isNight) {
+                skyColor = new THREE.Color(0x01040f);
+                fogColor = new THREE.Color(0x020617);
+                sunColor = new THREE.Color(0x0f172a);
+                sunIntensity = 0.02;
+                moonIntensity = 0.55;
+                ambientIntensity = 0.12;
+                hemiSky = 0x172554;
+                windowGlow = 3.0;
+                streetGlow = 3.4;
+                cloudTint = 0x090d16;
+                starOpacity = 1.0;
+                renderer.toneMappingExposure = 1.02;
+                document.body.classList.add('night-mode');
+            } else if (isGoldenHour) {
+                skyColor = new THREE.Color(0xc2410c).lerp(new THREE.Color(0x312e81), 0.42);
+                fogColor = new THREE.Color(0xea580c);
+                sunColor = new THREE.Color(0xff4500);
+                sunIntensity = 1.5;
+                moonIntensity = 0.1;
+                ambientIntensity = 0.22;
+                hemiSky = 0xea580c;
+                windowGlow = 1.5;
+                streetGlow = 1.8;
+                cloudTint = 0xf97316;
+                starOpacity = 0.4;
+                renderer.toneMappingExposure = 0.98;
+                document.body.classList.remove('night-mode');
+            } else {
+                skyColor = new THREE.Color(0x0284c7);
+                fogColor = new THREE.Color(0x0ea5e9);
+                sunColor = new THREE.Color(0xfffbeb);
+                sunIntensity = 1.65;
+                moonIntensity = 0.0;
+                ambientIntensity = 0.26;
+                hemiSky = 0x38bdf8;
+                windowGlow = 0.0;
+                streetGlow = 0.0;
+                cloudTint = 0xf8fafc;
+                starOpacity = 0.0;
+                renderer.toneMappingExposure = 0.94;
+                document.body.classList.remove('night-mode');
+            }
+
+            scene.background.lerp(skyColor, 0.95);
+            scene.fog.color.lerp(fogColor, 0.95);
+            sunLight.color.copy(sunColor);
+            sunLight.intensity = sunIntensity;
+            moonLight.intensity = moonIntensity;
+            ambientLight.intensity = ambientIntensity;
+            hemiLight.color.setHex(hemiSky);
+
+            if (starField) {
+                starField.material.opacity = starOpacity;
+            }
+
+            clouds.forEach(c => {
+                c.mat.color.setHex(cloudTint);
+            });
+
+            buildingWindows.forEach(mat => {
+                mat.emissiveIntensity = windowGlow;
+            });
+
+            streetLights.forEach(sl => {
+                sl.bulbMat.emissiveIntensity = streetGlow > 0 ? 2.8 : 0;
+                if (sl.light) {
+                    sl.light.intensity = streetGlow;
+                }
+            });
+        }
+
+        let isSidebarOpen = true;
+        function toggleSidebar(forceState) {
+            isSidebarOpen = typeof forceState === 'boolean' ? forceState : !isSidebarOpen;
+            const sidebar = document.getElementById('left-sidebar');
+            if (isSidebarOpen) {
+                sidebar.classList.remove('scale-90', 'opacity-0', 'pointer-events-none');
+                sidebar.classList.add('scale-100', 'opacity-100', 'pointer-events-auto');
+            } else {
+                sidebar.classList.add('scale-90', 'opacity-0', 'pointer-events-none');
+                sidebar.classList.remove('scale-100', 'opacity-100', 'pointer-events-auto');
+            }
+        }
+
+        function setupEventListeners() {
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                labelRenderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            controls.addEventListener('start', () => {
+                cameraTween.active = false;
+            });
+
+            document.getElementById('btn-reset-view').addEventListener('click', resetToOverview);
+            document.getElementById('close-info-btn').addEventListener('click', hideInfoCard);
+            document.getElementById('toggle-sidebar-btn').addEventListener('click', () => toggleSidebar());
+
+            const slider = document.getElementById('time-slider');
+            slider.addEventListener('input', (e) => {
+                updateTimeOfDay(parseFloat(e.target.value));
+            });
+
+            document.getElementById('btn-day').addEventListener('click', () => {
+                updateTimeOfDay(11.0);
+            });
+            document.getElementById('btn-night').addEventListener('click', () => {
+                updateTimeOfDay(20.5);
+            });
+
+            if (window.innerWidth < 640) {
+                toggleSidebar(false);
+            }
+        }
+
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const delta = Math.min(clock.getDelta(), 0.1);
+            const elapsed = clock.getElapsedTime();
+
+            if (cameraTween.active) {
+                cameraTween.progress += delta / cameraTween.duration;
+                if (cameraTween.progress >= 1) {
+                    cameraTween.progress = 1;
+                    cameraTween.active = false;
+                }
+                const t = 1 - Math.pow(1 - cameraTween.progress, 3);
+                camera.position.lerpVectors(cameraTween.startPos, cameraTween.endPos, t);
+                controls.target.lerpVectors(cameraTween.startTarget, cameraTween.endTarget, t);
+            }
+
+            clouds.forEach(c => {
+                c.mesh.position.x += c.speed * delta;
+                if (c.mesh.position.x > 170) {
+                    c.mesh.position.x = -170;
+                }
+            });
+
+            movingCars.forEach(car => {
+                const pts = car.points;
+                if (pts.length === 2) {
+                    const totalDist = pts[0].distanceTo(pts[1]);
+                    car.progress += (car.speed * delta) / totalDist;
+                    if (car.progress > 1) car.progress -= 1;
+
+                    car.mesh.position.lerpVectors(pts[0], pts[1], car.progress);
+                    car.mesh.lookAt(pts[1]);
+                } else if (pts.length > 2) {
+                    const segCount = pts.length - 1;
+                    const scaled = car.progress * segCount;
+                    const idx = Math.floor(scaled) % segCount;
+                    const localT = scaled - Math.floor(scaled);
+
+                    const pA = pts[idx];
+                    const pB = pts[idx + 1];
+                    const segDist = pA.distanceTo(pB);
+                    car.progress += (car.speed * delta) / (segDist * segCount);
+                    if (car.progress >= 1) car.progress -= 1;
+
+                    car.mesh.position.lerpVectors(pA, pB, localT);
+                    car.mesh.lookAt(pB);
+                }
+            });
+
+            walkingPeople.forEach(p => {
+                const pts = p.waypoints;
+                const segCount = pts.length;
+                const scaled = p.progress * segCount;
+                const idx = Math.floor(scaled) % segCount;
+                const nextIdx = (idx + 1) % segCount;
+                const localT = scaled - Math.floor(scaled);
+
+                const pA = pts[idx];
+                const pB = pts[nextIdx];
+                const dist = Math.max(pA.distanceTo(pB), 0.1);
+                p.progress += (p.speed * delta) / (dist * segCount);
+                if (p.progress >= 1) p.progress -= 1;
+
+                p.mesh.position.lerpVectors(pA, pB, localT);
+                p.mesh.lookAt(pB);
+
+                const swing = Math.sin(elapsed * 9 + p.phase) * 0.55;
+                p.leftLeg.rotation.x = swing;
+                p.rightLeg.rotation.x = -swing;
+            });
+
+            controls.update();
+            renderer.render(scene, camera);
+            labelRenderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
